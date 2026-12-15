@@ -93,7 +93,7 @@ create table if not exists public.honors (
 create table if not exists public.candidates (
   id uuid primary key default gen_random_uuid(),
   full_name text not null,
-  current_role text default '',
+  role_title text default '',
   school text default '',
   city text default '',
   state text default '',
