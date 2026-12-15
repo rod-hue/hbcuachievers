@@ -411,6 +411,7 @@ function runFilter() {
     return true;
   }).sort((a, b) => (b.real - a.real) || (b.honoree || 0) - (a.honoree || 0));
   $("#count").innerHTML = `<b>${res.length}</b> achiever${res.length === 1 ? "" : "s"} found`;
+  HA.act && HA.act.searched && HA.act.searched(res, F);
   $("#results").className = F.view === "list" ? "list-rows" : "grid-cards";
   $("#results").innerHTML = res.length ? res.map(yCard).join("") : `<div class="empty"><div class="h3" style="color:var(--cream)">No achievers match yet.</div><p style="margin-top:8px">Know someone who belongs here? <a href="#/nominate" style="color:var(--gold-2)">Nominate them</a>.</p></div>`;
 }
@@ -459,7 +460,7 @@ function vProfile(slug) {
     </div>
     <div class="prof-acts">
       <button class="btn btn-gold" data-connect="${p.slug}">${I.plus} Connect</button>
-      <button class="btn btn-ghost" data-gate>${I.msg} Message</button>
+      <button class="btn btn-ghost" data-gate="message" data-slug="${p.slug}">${I.msg} Message</button>
       <button class="btn btn-ghost" data-share="${p.slug}" aria-label="Share profile">${I.share}</button>
     </div>
   </div>
@@ -500,7 +501,7 @@ function vProfile(slug) {
         <div><span>Field</span><b>${esc(p.cat || "—")}</b></div>
         <div><span>Career level</span><b>${esc(p.level || "—")}</b></div>
       </div></div>
-      ${p.mentor ? `<div class="panel"><div class="mentor"><span class="pulse"></span><div><b>Open to mentoring</b><div style="font-size:13px;color:var(--mute)">Students and early-career professionals can request a session.</div></div></div><button class="btn btn-ghost" data-gate style="width:100%;justify-content:center;margin-top:14px">Request mentorship</button></div>` : ""}
+      ${p.mentor ? `<div class="panel"><div class="mentor"><span class="pulse"></span><div><b>Open to mentoring</b><div style="font-size:13px;color:var(--mute)">Students and early-career professionals can request a session.</div></div></div><button class="btn btn-ghost" data-gate="mentor" data-slug="${p.slug}" style="width:100%;justify-content:center;margin-top:14px">Request mentorship</button></div>` : ""}
       ${p.businessUrl || p.business ? `<div class="panel"><h3>Business</h3><div style="display:flex;gap:14px;align-items:center"><span class="bz"><span class="lg">${esc((p.business || "").split(" ").map(w => w[0]).join("").slice(0, 2))}</span></span><div><b>${esc(p.business)}</b>${p.businessUrl ? `<div><a href="${p.businessUrl}" target="_blank" rel="noopener" style="color:var(--gold-2);font-size:14px">Visit website ↗</a></div>` : ""}</div></div></div>` : ""}
       <div class="panel"><h3>Achiever Card</h3>
         <div class="idcard"><div style="display:flex;justify-content:space-between"><svg style="width:34px;height:34px"><use href="#crest"/></svg>${verified(p) ? `<span class="mono" style="color:var(--gold-2);font-size:10px">VERIFIED</span>` : `<span class="mono" style="font-size:10px">PREVIEW</span>`}</div>
@@ -520,12 +521,14 @@ function bindProfile(slug) {
   const btn = $("#ybBtn");
   btn && btn.addEventListener("click", () => {
     const t = $("#ybText").value.trim(); if (!t) return;
+    if (HA.act && HA.act.sign && bySlug[slug].id) { HA.act.sign(bySlug[slug], t).then(ok => { if (ok) { $("#ybText").value = ""; } }); return; }
     const k = "yb:" + slug, arr = JSON.parse(localStorage.getItem(k) || "[]");
     arr.unshift([t, "You · just now", (Math.random() * 3 - 1.5).toFixed(1)]); localStorage.setItem(k, JSON.stringify(arr));
     $("#ybWall").insertAdjacentHTML("afterbegin", `<div class="yb" style="--r:${arr[0][2]}deg"><p>“${esc(t)}”</p><small>You · just now</small></div>`);
     $("#ybText").value = ""; toast("Signed. Your note is on their yearbook page.");
   });
   const cv = $("#coverCv"); if (cv) cleanup.push(constellation(cv, { n: 50, link: 130 }));
+  HA.act && HA.act.profileOpened && HA.act.profileOpened(bySlug[slug]);
 }
 
 /* ---------- AWARDS ---------- */
@@ -672,6 +675,7 @@ function bindJoin() {
     if (bad) { bad.focus(); bad.style.borderColor = "var(--wine-2)"; toast("Please fill in the required fields."); return; }
     if (step < 2) { step++; show(); return; }
     const d = data();
+    if (HA.act && HA.act.joinSubmit) { HA.act.joinSubmit(d, form); return; }
     const body = Object.entries(d).map(([k, v]) => `${k}: ${v}`).join("\n");
     location.href = `mailto:${CONTACT}?subject=${encodeURIComponent("HBCU Achievers profile request: " + d.name)}&body=${encodeURIComponent(body)}`;
     form.innerHTML = `<div class="ok-box"><h3 class="h3">You’re in line, ${esc(d.name.split(" ")[0])}.</h3><p style="margin-top:10px;color:var(--cream-2)">Your email app opened with your profile details. Send it and our editorial team will verify your HBCU affiliation, then reply with your payment link to publish.</p><a class="btn btn-gold" href="#/whos-who" style="margin-top:20px">Explore the Who's Who</a></div>`;
@@ -701,6 +705,7 @@ function vNominate() {
 function bindNominate() {
   $("#nomForm").addEventListener("submit", e => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+    if (HA.act && HA.act.nominate) { HA.act.nominate(d).then(ok => { if (ok) e.target.innerHTML = `<div class="ok-box"><h3 class="h3">Thank you for nominating ${esc(d.nominee)}.</h3><p style="margin-top:10px;color:var(--cream-2)">It’s in our selection team’s queue. Research and verification start now.</p></div>`; }); return; }
     location.href = `mailto:${CONTACT}?subject=${encodeURIComponent("HBCU Achiever nomination: " + d.nominee + " (" + d.award + ")")}&body=${encodeURIComponent(Object.entries(d).map(([k, v]) => `${k}: ${v}`).join("\n"))}`;
     e.target.innerHTML = `<div class="ok-box"><h3 class="h3">Thank you for nominating ${esc(d.nominee)}.</h3><p style="margin-top:10px;color:var(--cream-2)">Your email app opened with the nomination. Send it and our selection team will begin research and verification.</p></div>`;
   });
@@ -759,11 +764,12 @@ function route() {
     awards: () => [vAwards()], businesses: () => [vBusinesses(), bindBiz], events: () => [vEvents()], schools: () => [vSchools(), bindSchools],
     join: () => [vJoin(params), bindJoin], nominate: () => [vNominate(), bindNominate], partners: () => [vPartners()], about: () => [vAbout()]
   };
-  const [html, bind] = (views[r] || views[""])();
+  const ext = HA.ext && HA.ext[r];
+  const [html, bind] = ext ? ext(parts, params) : (views[r] || views[""])();
   app.innerHTML = html; app.classList.remove("page-enter"); void app.offsetWidth; app.classList.add("page-enter");
   window.scrollTo({ top: 0, behavior: "instant" });
   $$(".links a").forEach(a => a.classList.toggle("on", a.dataset.r === r));
-  const titles = { "whos-who": "Who's Who", awards: "Achiever Awards", businesses: "Business Directory", events: "Events", schools: "HBCU Schools", join: "Join", nominate: "Nominate", partners: "Partners", about: "About", p: bySlug[parts[1]]?.name };
+  const titles = { me: "My Profile", desk: "Talent Desk", login: "Sign in", "whos-who": "Who's Who", awards: "Achiever Awards", businesses: "Business Directory", events: "Events", schools: "HBCU Schools", join: "Join", nominate: "Nominate", partners: "Partners", about: "About", p: bySlug[parts[1]]?.name };
   document.title = (titles[r] ? titles[r] + " · " : "") + "HBCU Achievers";
   bind && bind();
   reveal();
@@ -795,11 +801,13 @@ function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("s
 /* delegated actions */
 document.addEventListener("click", e => {
   const c = e.target.closest("[data-connect]");
+  if (c && HA.act && HA.act.connect) { e.preventDefault(); HA.act.connect(c.dataset.connect, c); return; }
   if (c) { e.preventDefault(); c.classList.add("on"); c.innerHTML = "✓ Requested"; c.disabled = true; toast(`Connection request queued for ${bySlug[c.dataset.connect]?.name || "this achiever"}. Live at launch.`); return; }
   const k = e.target.closest("[data-kudos]");
   if (k) { const on = k.classList.toggle("on"); const s = $("span", k); s.textContent = +k.dataset.kudos + (on ? 1 : 0); return; }
   const en = e.target.closest("[data-endorse]");
   if (en) { if (!en.classList.contains("on")) { en.classList.add("on"); const n = parseInt(en.textContent.replace("+", "")) || 0; en.textContent = "+" + (n + 1); toast("Endorsed."); } return; }
+  if (e.target.closest("[data-gate]") && HA.act && HA.act.gate) { e.preventDefault(); HA.act.gate(e.target.closest("[data-gate]")); return; }
   if (e.target.closest("[data-gate]")) { e.preventDefault(); toast("Members-only. Claim your profile to post, message and mentor."); return; }
   if (e.target.closest("[data-notify]")) { toast("You’ll be first to know when dates drop."); return; }
   const sh = e.target.closest("[data-share]");
@@ -851,5 +859,6 @@ addEventListener("keydown", e => {
 
 $("#yr").textContent = new Date().getFullYear();
 addEventListener("hashchange", route);
-route();
+Object.assign(HA.ui = HA.ui || {}, { av, esc, yCard, aCard, I, seal, toast, route, bySlug, P, qr, loc, constellation, reveal, cleanup: () => cleanup });
+(HA.boot ? HA.boot().catch(e => console.warn("backend offline", e)) : Promise.resolve()).finally(route);
 })();
