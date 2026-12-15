@@ -1,0 +1,855 @@
+/* HBCU Achievers · single-page app (hash router, no build step) */
+(() => {
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const app = $("#app");
+const P = HA.people;
+const bySlug = Object.fromEntries(P.map(p => [p.slug, p]));
+const RECAP = "https://drive.google.com/file/d/1wa0yEUAI7RocCoPhdaV6J-isClHTCuZn/preview";
+const CONTACT = "chris@voteinfluencers.com";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* ---------- icons ---------- */
+const I = {
+  arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  cap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5"/></svg>',
+  bag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  msg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z"/></svg>',
+  share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21.1l1.4-7L2 9.3l7-.8z"/></svg>',
+  heart: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5c-2.2 4.6-9.2 9-9.2 9z"/></svg>',
+  pen: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>'
+};
+const seal = (c = "seal") => `<svg class="${c}" aria-label="Verified achiever"><use href="#seal"/></svg>`;
+
+/* ---------- avatars ---------- */
+const av = (p, s = 56, ring = false, live = false) => {
+  const [h1, h2] = p.tone || [345, 42];
+  const inner = `<div class="av" style="--s:${s}px;--h1:${h1};--h2:${h2}">${esc(p.initials)}${p.photo ? `<img src="${p.photo}" alt="${esc(p.name)}" loading="lazy">` : ""}</div>`;
+  return ring ? `<span class="av-ring${live ? " live" : ""}">${inner}</span>` : inner;
+};
+const verified = p => p.real && (p.founder || p.honoree || p.team);
+const badgeLine = p => p.honoree ? `<span class="tag w">${p.honoree} Honoree</span>` : p.founder ? `<span class="tag">Founder</span>` : p.team ? `<span class="tag">Vote Influencers</span>` : "";
+const schoolLine = p => p.school ? `${esc(p.school)}${p.cls ? ` · ${p.affiliation === "Student" ? "Class of" : "’"}${p.affiliation === "Student" ? " " + p.cls : p.cls.slice(2)}` : ""}` : "";
+const loc = p => [p.city, p.st].filter(Boolean).join(", ");
+
+/* ---------- cards ---------- */
+const aCard = p => `
+<a class="acard rv" href="#/p/${p.slug}">
+  ${p.honoree ? `<span class="badge-hon">${p.honoree} Honoree</span>` : ""}
+  <div class="top">${av(p, 72, true)}<span class="go">${I.arrow}</span></div>
+  <div><div class="nm">${esc(p.name)} ${verified(p) ? seal() : ""}</div></div>
+  <div class="hd">${esc(p.headline)}</div>
+  <div class="ft">${p.school ? `<span class="tag">${esc(p.school)}</span>` : ""}${p.cat ? `<span class="tag">${esc(p.cat.split(" & ")[0])}</span>` : ""}${p.sample ? `<span class="sample-flag">Sample</span>` : ""}</div>
+</a>`;
+
+const yCard = p => {
+  const [h1, h2] = p.tone || [345, 42];
+  return `
+<div class="ycard" style="--h1:${h1};--h2:${h2}">
+  <div class="cv" data-yr="${p.cls ? "’" + p.cls.slice(2) : p.honoree ? "’" + String(p.honoree).slice(2) : "HA"}"></div>
+  <div class="bd">
+    ${av(p, 68, true)}
+    <div>
+      <div class="nm">${esc(p.name)} ${verified(p) ? seal() : ""}</div>
+      <div class="hd">${esc(p.headline)}</div>
+      ${p.school ? `<div class="sc">${schoolLine(p)}</div>` : p.honoree ? `<div class="sc">HBCU Achiever Awards · ${p.honoree} Honoree</div>` : ""}
+      ${loc(p) ? `<div class="ct">${esc(loc(p))}</div>` : ""}
+    </div>
+    <div class="ft">
+      <a class="btn btn-ghost" href="#/p/${p.slug}">View profile</a>
+      <button class="btn btn-wine" data-connect="${p.slug}">${I.plus} Connect</button>
+    </div>
+    ${p.sample ? `<div style="margin-top:10px"><span class="sample-flag">Sample profile</span></div>` : ""}
+  </div>
+</div>`;
+};
+
+/* ---------- constellation canvas ---------- */
+function constellation(canvas, opts = {}) {
+  const ctx = canvas.getContext("2d");
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  let W, H, nodes, raf, mouse = { x: -999, y: -999 };
+  const N = opts.n || 70, link = opts.link || 150;
+  const resize = () => {
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    nodes = Array.from({ length: N }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .25, vy: (Math.random() - .5) * .25, r: Math.random() * 1.8 + .6, g: Math.random() < .25 }));
+  };
+  const tick = () => {
+    ctx.clearRect(0, 0, W, H);
+    for (const n of nodes) {
+      n.x += n.vx; n.y += n.vy;
+      if (n.x < 0 || n.x > W) n.vx *= -1;
+      if (n.y < 0 || n.y > H) n.vy *= -1;
+      const dx = mouse.x - n.x, dy = mouse.y - n.y, d = Math.hypot(dx, dy);
+      if (d < 180) { n.x -= dx * .002; n.y -= dy * .002; }
+    }
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+      const a = nodes[i], b = nodes[j], d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d < link) { ctx.strokeStyle = `rgba(233,207,149,${(1 - d / link) * .16})`; ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+    }
+    for (const n of nodes) {
+      ctx.fillStyle = n.g ? "rgba(233,207,149,.9)" : "rgba(196,70,98,.7)";
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, 7); ctx.fill();
+      if (n.g) { ctx.fillStyle = "rgba(233,207,149,.08)"; ctx.beginPath(); ctx.arc(n.x, n.y, n.r * 6, 0, 7); ctx.fill(); }
+    }
+    raf = requestAnimationFrame(tick);
+  };
+  resize(); tick();
+  const onMove = e => { const r = canvas.getBoundingClientRect(); mouse = { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  addEventListener("resize", resize); addEventListener("mousemove", onMove);
+  return () => { cancelAnimationFrame(raf); removeEventListener("resize", resize); removeEventListener("mousemove", onMove); };
+}
+
+/* ======================================================================
+   VIEWS
+   ====================================================================== */
+const featured = ["christopher-smith", "keisha-mulfort", "amaris-johnson", "brittany-holloman", "frederica-wilson", "killer-mike", "glenda-glover", "makeda-mclune", "angela-williams", "james-robinson"].map(s => bySlug[s]);
+const realCount = P.filter(p => p.real).length;
+
+function vHome() {
+  const tickerItems = P.filter(p => p.honoree).map(p => `${p.name} · ${p.honoree} Honoree`).concat(HA.categories.slice(0, 8));
+  return `
+<section class="hero">
+  <video class="hero-vid" autoplay muted loop playsinline preload="metadata" poster="assets/video/hero-poster.jpg"><source src="assets/video/hero-2026.mp4" type="video/mp4"></video>
+  <canvas id="heroCv"></canvas>
+  <div class="wrap hero-grid">
+    <div>
+      <span class="kicker rv">The Who's Who of the HBCU family</span>
+      <h1 class="h1 rv">Our Excellence.<br>Our Stories.<br><span class="it gold-text">Our Legacy.</span></h1>
+      <p class="lede rv">A national professional network, living digital yearbook and recognition platform for everyone connected to a Historically Black College or University. Find them. Follow them. Become one of them.</p>
+      <form class="search rv" id="heroSearch" role="search">
+        ${I.search}<input name="q" placeholder="Try “attorneys in Charlotte” or “Howard University”" aria-label="Search achievers">
+        <button class="btn btn-gold btn-sm" type="submit">Search</button>
+      </form>
+      <div class="chips rv">
+        ${["Medicine & Healthcare", "Law & Legal Services", "Technology & Engineering", "Business & Entrepreneurship", "Education & Academia"].map(c => `<a class="chip" href="#/whos-who?cat=${encodeURIComponent(c)}">${c.split(" & ")[0]}</a>`).join("")}
+        <a class="chip" href="#/whos-who?mentor=1">Open to mentor</a>
+      </div>
+      <div class="hero-ctas rv">
+        <a class="btn btn-gold" href="#/join">Claim your profile · $100/yr ${I.arrow}</a>
+        <button class="btn btn-ghost" data-recap>${I.play} Watch the 2026 recap</button>
+      </div>
+    </div>
+    <div class="stack" id="stack">
+      <div class="glow-ring"></div>
+      ${heroCard(bySlug["keisha-mulfort"], "c2")}
+      ${heroCard(bySlug["amaris-johnson"], "c3")}
+      ${heroCard(bySlug["christopher-smith"], "c1")}
+      <div class="float-pill p1"><span class="dot">${I.star.replace("<svg", '<svg width="13" height="13"')}</span>3rd Annual Achiever Awards · Sept 17, 2026</div>
+      <div class="float-pill p2"><span class="dot" style="background:#1d6b4a">✓</span>Editorially verified profiles</div>
+    </div>
+  </div>
+</section>
+
+<div class="ticker"><div class="row">${[0, 1].map(() => `<span>${tickerItems.join("</span><span>")}</span>`).join("")}</div></div>
+
+<div class="wrap"><div class="stats">
+  <div class="rv"><b class="gold-text">100+</b><span>HBCUs in one directory</span></div>
+  <div class="rv"><b>18</b><span>professional fields to search</span></div>
+  <div class="rv"><b>11</b><span>award categories</span></div>
+  <div class="rv"><b>3</b><span>years of HBCU Achiever Awards</span></div>
+</div></div>
+
+<section class="sec">
+  <div class="wrap">
+    <div class="sec-head">
+      <div><span class="kicker">Meet the achievers</span><h2 class="h2">Faces of the <span class="it">family.</span></h2></div>
+      <div style="display:flex;gap:10px"><button class="btn btn-ghost btn-sm" data-rail="-1" aria-label="Scroll left">←</button><button class="btn btn-ghost btn-sm" data-rail="1" aria-label="Scroll right">→</button><a class="btn btn-gold btn-sm" href="#/whos-who">Open the yearbook</a></div>
+    </div>
+    <div class="rail" id="rail">${featured.map(aCard).join("")}</div>
+  </div>
+</section>
+
+<section class="sec" style="padding-top:0">
+  <div class="wrap yard">
+    <div>
+      <span class="kicker">The Yard</span>
+      <h2 class="h2" style="margin:18px 0 34px">Where the network <span class="it">talks.</span></h2>
+      <div class="post rv" style="align-items:center">${av(bySlug["christopher-smith"], 48)}<div class="bd"><input class="field" placeholder="Share a win, a job, a homecoming memory…" style="border-radius:999px" data-gate></div><button class="btn btn-gold btn-sm" data-gate>Post</button></div>
+      <div style="height:14px"></div>
+      ${HA.feed.map(post).join("")}
+    </div>
+    <aside>
+      <div class="side-card rv">
+        <div class="mono" style="color:var(--gold)">Your Achiever Card</div>
+        <div class="idcard" style="margin-top:14px">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start">
+            <svg style="width:38px;height:38px"><use href="#crest"/></svg>
+            <span class="mono" style="color:var(--gold-2);font-size:10px">HBCU ACHIEVER · VERIFIED</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:flex-end">
+            <div><div style="font:500 22px/1.1 var(--f-d)">Your Name Here</div><div class="mono" style="font-size:10.5px;margin-top:6px">Your HBCU · Class of ’—</div></div>
+            <div class="qr">${qr("you")}</div>
+          </div>
+        </div>
+        <p class="mute" style="color:var(--mute);font-size:14px;margin:16px 0">Every member gets a digital Achiever Card: tap or scan to share your verified profile at any event.</p>
+        <a class="btn btn-gold" href="#/join" style="width:100%;justify-content:center">Get yours</a>
+      </div>
+      <div class="side-card rv">
+        <div class="mono" style="color:var(--gold);margin-bottom:14px">People to know</div>
+        ${["james-robinson", "kendra-ellis", "jasmine-okafor"].map(s => bySlug[s]).map(p => `<div style="display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">${av(p, 42)}<div style="flex:1;min-width:0"><a href="#/p/${p.slug}" style="font-weight:700;font-size:14px">${esc(p.name)}</a><div style="font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.school)}</div></div><button class="btn btn-ghost btn-sm" data-connect="${p.slug}" style="height:32px;padding:0 12px">${I.plus.replace("<svg", '<svg width="13" height="13"')}</button></div>`).join("")}
+      </div>
+    </aside>
+  </div>
+</section>
+
+<section class="sec light">
+  <div class="wrap">
+    <div class="sec-head"><div><span class="kicker">Explore the HBCU network</span><h2 class="h2">Find your people <span class="it">three ways.</span></h2></div><p class="lede">Search by the campus that shaped them, the city they lead in, or the field they’re changing. Combine all three.</p></div>
+    <div class="explore">
+      <a class="etile rv" href="#/schools"><div><div class="big">${HA.schools.length}</div><div class="h3">By School</div><p>Every HBCU, from Howard to Huston-Tillotson. See who walked your yard.</p></div><div class="list">${["Howard", "Spelman", "Morehouse", "FAMU", "NC A&T", "TSU", "Hampton", "SC State"].map(s => `<span>${s}</span>`).join("")}</div></a>
+      <a class="etile dark rv" href="#/whos-who"><div><div class="big">50</div><div class="h3">By City</div><p>From D.C. to Houston: who’s leading in your city, and who’s new in town.</p></div><div class="list">${["Washington", "Atlanta", "Charlotte", "Nashville", "Houston", "Columbia"].map(s => `<span>${s}</span>`).join("")}</div></a>
+      <a class="etile rv" href="#/whos-who"><div><div class="big">18</div><div class="h3">By Profession</div><p>Doctors, attorneys, engineers, pastors, tradespeople. Every path counts.</p></div><div class="list">${HA.categories.slice(0, 7).map(c => `<span>${c.split(" & ")[0]}</span>`).join("")}</div></a>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="wrap">
+    <div class="sec-head"><div><span class="kicker">The national map</span><h2 class="h2">One family, <span class="it">every city.</span></h2></div><p class="lede">Every verified profile lights up the map. Watch the network grow in real time as achievers join.</p></div>
+    <div class="mapbox rv" id="mapbox">${netMap()}
+      <div class="map-hud"><div class="mono" style="color:var(--gold)">Live network</div><b class="gold-text">${P.length}</b> <span style="color:var(--mute);font-size:14px">profiles in preview</span><div class="map-top">${topCities().map(([c, n]) => `<a href="#/whos-who?city=${encodeURIComponent(c)}"><span>${esc(c)}</span><b>${n}</b></a>`).join("")}</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="awards-band">
+  <div class="ph" style="background-image:url(assets/img/chris-stage.jpg);background-position:50% 25%"></div>
+  <div class="tx">
+    <span class="kicker">HBCU Achiever Awards</span>
+    <h2 class="h2" style="margin-top:18px;color:#fff">Honoring the people <span class="it" style="color:var(--gold-2)">making the impact.</span></h2>
+    <p class="lede" style="color:#ecc9d1;margin-top:22px">Three years of ceremonies in Washington, D.C. The 3rd annual awards on September 17, 2026 honored Congresswoman Frederica S. Wilson, Amaris L. Johnson, Keisha Mulfort, J.D., Dr. Brittany A. Holloman and more.</p>
+    <div class="cat-cloud">${HA.awards.map(a => `<span>${a[0]}</span>`).join("")}</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn btn-gold" href="#/awards">See the honorees ${I.arrow}</a><a class="btn btn-ghost" href="#/nominate" style="color:#fff">Nominate an achiever</a></div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="wrap">
+    <div class="sec-head"><div><span class="kicker">Inside the 3rd Annual</span><h2 class="h2">The room was <span class="it">full of legacy.</span></h2></div><button class="btn btn-gold" data-recap>${I.play} Watch the recap</button></div>
+    <div class="mosaic">
+      <figure class="m1 rv"><img src="assets/img/presentation.jpg" alt="Honoree receives an HBCU Achiever Award on stage" loading="lazy"></figure>
+      <figure class="m2 rv"><img src="assets/img/crowd.jpg" alt="A packed room at the 2026 HBCU Achiever Awards" loading="lazy"></figure>
+      <figure class="m3 rv"><img src="assets/img/crystals.jpg" alt="Crystal HBCU Achiever Awards" loading="lazy"></figure>
+      <figure class="m4 rv"><img src="assets/img/group-sisters.jpg" alt="Guests on the red carpet" loading="lazy"></figure>
+      <figure class="m5 rv"><img src="assets/img/wilson-tribute.jpg" alt="Tribute to honoree Congresswoman Frederica S. Wilson" loading="lazy"></figure>
+    </div>
+  </div>
+</section>
+
+${pricingBlock()}
+
+<section class="sec">
+  <div class="wrap">
+    <div class="sec-head"><div><span class="kicker">Sponsors &amp; partners</span><h2 class="h2">Built with <span class="it">partners</span> who invest in excellence.</h2></div><a class="btn btn-ghost" href="#/partners">Become a partner</a></div>
+    <div class="logos">${["Presented by<br><b style='color:var(--cream);font-size:15px'>Vote Influencers</b>", "Corporate partner", "HBCU business partner", "Community sponsor", "Founding partner", "Media partner", "Corporate partner", "Your brand here"].map(t => `<div>${t}</div>`).join("")}</div>
+  </div>
+</section>
+
+<section class="cta">
+  <div class="wrap">
+    <span class="kicker">Your yard. Your name. Your legacy.</span>
+    <h2 class="h1">Take your place in the <span class="it gold-text">Who's Who.</span></h2>
+    <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap"><a class="btn btn-gold" href="#/join">Join the Network · $100/yr ${I.arrow}</a><a class="btn btn-ghost" href="#/nominate">Nominate someone</a></div>
+  </div>
+</section>`;
+}
+
+function heroCard(p, cls) {
+  return `<a class="pcard ${cls}" href="#/p/${p.slug}">
+    <div class="ph" style="background-image:url(${p.photo})"></div>
+    <div class="bd"><div class="nm">${esc(p.name)} ${seal()}</div><div class="hd">${esc(p.headline)}</div>
+    <div class="meta">${badgeLine(p)}${p.school ? `<span class="tag">${esc(p.school)}</span>` : ""}${p.mentor ? `<span class="tag ok">Open to mentor</span>` : ""}</div></div></a>`;
+}
+
+function post(f) {
+  const p = bySlug[f.who];
+  return `<div class="post rv">${av(p, 48)}<div class="bd">
+    <div><a class="who" href="#/p/${p.slug}">${esc(p.name)}</a> <span style="color:var(--mute)">${f.verb}</span> <span class="what">${esc(f.what)}</span></div>
+    <div class="ago" style="margin-top:6px">${esc(p.school)} · ${f.ago} ago · <span class="sample-flag" style="padding:2px 5px">Sample</span></div>
+    ${f.quote ? `<div class="q">“${esc(f.quote)}”</div>` : ""}
+    <div class="act"><button data-kudos="${f.kudos}">${I.heart} <span>${f.kudos}</span> Kudos</button><button data-gate>${I.msg.replace("<svg", '<svg width="15" height="15"')} Comment</button><button data-gate>${I.pen} Congratulate</button></div>
+  </div></div>`;
+}
+
+/* deterministic decorative code */
+function qr(seed) {
+  let h = 0; for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const n = 11; let r = "";
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const corner = (x < 3 && y < 3) || (x > n - 4 && y < 3) || (x < 3 && y > n - 4);
+    h = (h * 1103515245 + 12345) >>> 0;
+    if (corner ? !(x % (n - 1) === 1 || y % (n - 1) === 1) || (x === 1 && y === 1) : (h >> 16) & 1) r += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+  }
+  return `<svg viewBox="0 0 ${n} ${n}" fill="#1a1206" shape-rendering="crispEdges" style="width:100%;height:100%">${r}</svg>`;
+}
+
+const topCities = () => Object.entries(P.reduce((a, p) => { const l = loc(p); if (p.city) a[l] = (a[l] || 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
+/* network constellation map (approx. lon/lat projection) */
+function netMap() {
+  const cities = [["Washington, DC", -77.04, 38.9], ["Atlanta, GA", -84.39, 33.75], ["Charlotte, NC", -80.84, 35.23], ["Nashville, TN", -86.78, 36.16],
+    ["Houston, TX", -95.37, 29.76], ["Columbia, SC", -81.03, 34.0], ["New York, NY", -74.0, 40.71], ["Tampa, FL", -82.46, 27.95], ["Jackson, MS", -90.18, 32.3],
+    ["Greensboro, NC", -79.79, 36.07], ["Spartanburg, SC", -81.93, 34.95], ["Miami, FL", -80.19, 25.76], ["New Orleans, LA", -90.07, 29.95], ["Baltimore, MD", -76.61, 39.29],
+    ["Chicago, IL", -87.63, 41.88], ["Los Angeles, CA", -118.24, 34.05], ["Dallas, TX", -96.8, 32.78], ["Detroit, MI", -83.05, 42.33], ["Memphis, TN", -90.05, 35.15],
+    ["Birmingham, AL", -86.8, 33.52], ["Richmond, VA", -77.44, 37.54], ["Tallahassee, FL", -84.28, 30.44], ["Baton Rouge, LA", -91.19, 30.45], ["St. Louis, MO", -90.2, 38.63],
+    ["Philadelphia, PA", -75.16, 39.95], ["Oakland, CA", -122.27, 37.8], ["Denver, CO", -104.99, 39.74], ["Seattle, WA", -122.33, 47.6], ["Phoenix, AZ", -112.07, 33.45], ["Columbus, OH", -82.99, 39.96]];
+  const X = lon => ((lon + 125) / 58) * 1000, Y = lat => ((49.5 - lat) / 25) * 500;
+  const count = c => P.filter(p => c.startsWith(p.city || "~")).length;
+  const hub = cities[0];
+  let arcs = "", dots = "";
+  cities.forEach((c, i) => {
+    const x = X(c[1]), y = Y(c[2]), n = count(c[0]);
+    if (i) { const mx = (X(hub[1]) + x) / 2, my = Math.min(Y(hub[2]), y) - 60; arcs += `<path d="M${X(hub[1])},${Y(hub[2])} Q${mx},${my} ${x},${y}" class="arc" style="animation-delay:${i * .17}s"/>`; }
+    dots += `<g class="city" data-city="${c[0]}"><circle cx="${x}" cy="${y}" r="${n ? 5 + n * 1.6 : 3}" class="${n ? "hot" : ""}"/>${n ? `<circle cx="${x}" cy="${y}" r="${12 + n * 2}" class="halo"/>` : ""}<text x="${x + 10}" y="${y - 10}">${c[0]}${n ? ` · ${n}` : ""}</text></g>`;
+  });
+  const US = [[-124.7,48.4],[-123,49],[-95,49],[-89.5,48],[-84.5,46.5],[-82.5,45.5],[-82.4,43],[-79,43.3],[-76,44],[-75,45],[-71.5,45],[-70,47.4],[-67.8,47],[-67,44.8],[-70.5,43],[-70.7,42],[-70,41.6],[-72,41],[-74,40.5],[-74.2,39.6],[-75.5,38.5],[-76,37],[-75.6,35.5],[-76.6,34.6],[-78.5,33.8],[-80.8,32],[-81.5,30.7],[-80.5,28.5],[-80,26.7],[-80.4,25.2],[-81.3,25.5],[-82.5,27.5],[-82.8,29],[-84,30],[-85.4,29.7],[-87.5,30.3],[-89.5,30.2],[-89.4,29],[-91,29.3],[-93.8,29.7],[-95,29.3],[-97.2,27.6],[-97.2,26],[-99,26.5],[-100.3,28.2],[-101.4,29.8],[-103,29],[-104.5,29.7],[-106.5,31.8],[-108.2,31.8],[-111,31.3],[-114.8,32.5],[-117.1,32.5],[-118.5,34],[-120.6,34.6],[-121.9,36.6],[-122.5,37.8],[-123.8,39.8],[-124.2,42],[-124.1,46]].map(([lo, la]) => [X(lo), Y(la)]);
+  const inside = (x, y) => { let c = false; for (let i = 0, j = US.length - 1; i < US.length; j = i++) { const [xi, yi] = US[i], [xj, yj] = US[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  let grid = "";
+  for (let x = 0; x <= 1000; x += 11) for (let y = 0; y <= 500; y += 11) if (inside(x, y)) grid += `<circle cx="${x}" cy="${y}" r="2.1"/>`;
+  return `<svg viewBox="-20 -20 1040 540" preserveAspectRatio="xMidYMid meet"><g class="grid">${grid}</g><g>${arcs}</g>${dots}</svg>`;
+}
+
+function pricingBlock() {
+  return `
+<section class="sec light" id="membership">
+  <div class="wrap">
+    <div class="sec-head"><div><span class="kicker">Membership</span><h2 class="h2">One profile. <span class="it">Your whole legacy.</span></h2></div><p class="lede">Networks built for everyone treat HBCU excellence as a footnote. Here it’s the headline.</p></div>
+    <div class="pricing">
+      <div class="plan main rv">
+        <div class="mono" style="color:var(--gold)">Achiever Profile</div>
+        <div class="price"><b class="gold-text">$100</b><span>/ year</span></div>
+        <p style="color:var(--mute)">Your verified page in the national Who's Who of HBCU Achievers.</p>
+        <ul class="ticks">
+          <li>Verified profile with the gold Achiever seal after editorial review</li>
+          <li>Living yearbook page: Legacy Line timeline, honors, featured work</li>
+          <li>Searchable by school, city, profession, class year and career level</li>
+          <li>Connect, message and request mentorship across generations</li>
+          <li>Digital Achiever Card with your personal scan code</li>
+          <li>Business listing in the HBCU Business Directory</li>
+          <li>Member pricing for regional events and the Achiever Awards</li>
+        </ul>
+        <a class="btn btn-gold" href="#/join">Claim your profile ${I.arrow}</a>
+      </div>
+      <div class="plan side rv">
+        <div class="mono" style="color:var(--wine)">Always free</div>
+        <h3 class="h3" style="margin:14px 0 8px">Recognition is never for sale.</h3>
+        <p class="mute">Nominations, awards selection and searching the directory stay free. Honorees are chosen on merit, independent of membership and sponsorship.</p>
+        <ul class="ticks">
+          <li>Search the Who's Who</li><li>Nominate an achiever</li><li>Be selected as an honoree</li><li>Sign a yearbook</li>
+        </ul>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-ghost" href="#/nominate">Nominate</a><a class="btn btn-ghost" href="#/partners">Corporate partnerships</a></div>
+      </div>
+    </div>
+    <table class="compare rv">
+      <thead><tr><th></th><th class="us">HBCU Achievers</th><th>Typical social networks</th></tr></thead>
+      <tbody>
+        ${[["Verified HBCU affiliation on every profile", 1, 0], ["Editorial review before a profile publishes", 1, 0], ["Living yearbook + signatures from classmates", 1, 0], ["Search by HBCU, class decade and career level", 1, 0], ["Direct pipeline to national awards", 1, 0], ["Mentorship matching across generations", 1, 0], ["Ads in your feed", 0, 1]].map(r => `<tr><td>${r[0]}</td><td class="us"><span class="${r[1] ? "y" : "n"}">${r[1] ? "✓" : "None"}</span></td><td><span class="${r[2] ? "y" : "n"}" style="${r[2] ? "color:#7b6e62" : ""}">${r[2] ? "Yes" : "—"}</span></td></tr>`).join("")}
+      </tbody>
+    </table>
+  </div>
+</section>`;
+}
+
+/* ---------- WHO'S WHO ---------- */
+const F = { q: "", school: "", city: "", cat: "", level: "", decade: "", mentor: false, biz: false, honoree: false, view: "grid" };
+function vWhosWho(params) {
+  Object.assign(F, { q: params.get("q") || "", cat: params.get("cat") || "", school: params.get("school") || "", mentor: params.get("mentor") === "1", honoree: params.get("honoree") === "1", city: params.get("city") || "" });
+  const cities = [...new Set(P.map(loc).filter(Boolean))].sort();
+  const schools = [...new Set(P.map(p => p.school).filter(Boolean))].sort();
+  const opt = (arr, sel, all) => `<option value="">${all}</option>` + arr.map(v => `<option ${v === sel ? "selected" : ""}>${esc(v)}</option>`).join("");
+  return `
+<section class="phead"><div class="wrap">
+  <span class="kicker">Who's Who of HBCU Achievers</span>
+  <h1 class="h1">The living <span class="it gold-text">yearbook.</span></h1>
+  <p class="lede">Unlike a yearbook that captures one moment, this one grows with every promotion, every business, every honor. Combine filters to find exactly who you’re looking for.</p>
+</div></section>
+<section style="padding-bottom:120px"><div class="wrap dir">
+  <aside class="filters">
+    <h5>HBCU institution</h5><select class="field" id="fSchool">${opt(HA.schools.map(s => s.name), F.school, "All HBCU schools")}</select>
+    <h5>City or region</h5><select class="field" id="fCity">${opt(cities, F.city, "All locations")}</select>
+    <h5>Professional category</h5><select class="field" id="fCat">${opt(HA.categories, F.cat, "All professions")}</select>
+    <h5>Career level</h5><select class="field" id="fLevel">${opt(HA.levels, F.level, "All levels")}</select>
+    <h5>Graduation decade</h5><select class="field" id="fDec">${opt(["1980s", "1990s", "2000s", "2010s", "2020s"], F.decade, "Any decade")}</select>
+    <h5>Refine</h5>
+    <label class="toggle">Open to mentoring<input type="checkbox" id="fMentor" ${F.mentor ? "checked" : ""}><i></i></label>
+    <label class="toggle">Business owners<input type="checkbox" id="fBiz"><i></i></label>
+    <label class="toggle">Award honorees<input type="checkbox" id="fHon" ${F.honoree ? "checked" : ""}><i></i></label>
+    <button class="btn btn-ghost btn-sm" id="fClear" style="width:100%;justify-content:center;margin-top:14px">Clear filters</button>
+  </aside>
+  <div>
+    <div class="dir-top">
+      <form class="search" id="dirSearch" onsubmit="return false">${I.search}<input id="fQ" value="${esc(F.q)}" placeholder="Search name, title, school, city…"></form>
+      <div class="view-tg"><button data-view="grid" class="on">Cards</button><button data-view="list">List</button></div>
+    </div>
+    <div class="count" id="count" style="margin-bottom:18px"></div>
+    <div id="results"></div>
+  </div>
+</div></section>`;
+}
+const SYN = { attorney: ["attorney", "law", "legal", "esq"], lawyer: ["attorney", "law", "legal", "esq"], doctor: ["dr.", "medicine", "health", "physician"], nurse: ["nurse", "rn", "health"], engineer: ["engineer", "technology"], teacher: ["education", "teacher", "principal"], pastor: ["pastor", "ministry", "faith", "rev"], entrepreneur: ["founder", "owner", "entrepreneur", "business"], owner: ["owner", "founder", "business"], dc: ["washington", "dc"] };
+function runFilter() {
+  const q = F.q.toLowerCase().trim();
+  const words = q.split(/\s+/).filter(w => w && !["in", "at", "the", "of", "and"].includes(w)).map(w => w.replace(/s$/, ""));
+  const res = P.filter(p => {
+    const hay = [p.name, p.headline, p.school, p.city, p.st, p.cat, p.business, p.level].join(" ").toLowerCase();
+    if (words.length && !words.every(w => (SYN[w] || [w]).some(x => hay.includes(x)))) return false;
+    if (F.school && p.school !== F.school) return false;
+    if (F.city && loc(p) !== F.city) return false;
+    if (F.cat && p.cat !== F.cat) return false;
+    if (F.level && p.level !== F.level) return false;
+    if (F.decade) { const y = +p.cls; if (!y || String(y).slice(0, 3) !== F.decade.slice(0, 3)) return false; }
+    if (F.mentor && !p.mentor) return false;
+    if (F.biz && !p.business) return false;
+    if (F.honoree && !p.honoree) return false;
+    return true;
+  }).sort((a, b) => (b.real - a.real) || (b.honoree || 0) - (a.honoree || 0));
+  $("#count").innerHTML = `<b>${res.length}</b> achiever${res.length === 1 ? "" : "s"} found`;
+  $("#results").className = F.view === "list" ? "list-rows" : "grid-cards";
+  $("#results").innerHTML = res.length ? res.map(yCard).join("") : `<div class="empty"><div class="h3" style="color:var(--cream)">No achievers match yet.</div><p style="margin-top:8px">Know someone who belongs here? <a href="#/nominate" style="color:var(--gold-2)">Nominate them</a>.</p></div>`;
+}
+function bindWhosWho() {
+  const map = { fSchool: "school", fCity: "city", fCat: "cat", fLevel: "level", fDec: "decade" };
+  Object.entries(map).forEach(([id, k]) => $("#" + id).addEventListener("change", e => { F[k] = e.target.value; runFilter(); }));
+  [["fMentor", "mentor"], ["fBiz", "biz"], ["fHon", "honoree"]].forEach(([id, k]) => $("#" + id).addEventListener("change", e => { F[k] = e.target.checked; runFilter(); }));
+  $("#fQ").addEventListener("input", e => { F.q = e.target.value; runFilter(); });
+  $("#fClear").addEventListener("click", () => { location.hash = "#/whos-who"; });
+  $$("[data-view]").forEach(b => b.addEventListener("click", () => { F.view = b.dataset.view; $$("[data-view]").forEach(x => x.classList.toggle("on", x === b)); runFilter(); }));
+  runFilter();
+}
+
+/* ---------- PROFILE ---------- */
+function vProfile(slug) {
+  const p = bySlug[slug];
+  if (!p) return `<section class="phead"><div class="wrap"><h1 class="h1">Profile not found.</h1><p class="lede"><a href="#/whos-who" style="color:var(--gold-2)">Back to the Who's Who</a></p></div></section>`;
+  const [h1, h2] = p.tone || [345, 42];
+  const yr = p.cls || (p.honoree ? String(p.honoree) : "HA");
+  const about = p.about || (p.honoree
+    ? `${p.name} was honored at the ${p.honoree === 2026 ? "3rd Annual " : ""}HBCU Achiever Awards in Washington, D.C.${p.honoree === 2026 ? " on September 17, 2026" : ""}, recognized as ${p.headline}. This honoree page is reserved: once claimed and verified, it becomes a full living-yearbook profile.`
+    : `${p.name} is part of the HBCU family${p.school ? ` (${p.school})` : ""}, working in ${p.cat}.`);
+  const legacy = p.legacy || [
+    ...(p.school ? [["Campus", p.school, `${p.affiliation || "Affiliated"}${p.cls ? `, class of ${p.cls}` : ""}.`]] : []),
+    ...(p.honoree ? [["Honored", `${p.honoree} HBCU Achiever Awards`, "Recognized on stage in Washington, D.C."]] : []),
+    ["Now", p.headline, loc(p) || "Across the country."]
+  ];
+  const skills = p.skills || (p.cat ? [[p.cat.split(" & ")[0], 24], ["Leadership", 18], ["Mentorship", 11], ["Community", 9]] : []);
+  const conns = p.real ? null : 180 + (p.name.length * 37) % 600;
+  const signs = JSON.parse(localStorage.getItem("yb:" + slug) || "[]");
+  const defaults = p.sample ? [["So proud of you. Same hallways, new heights.", "A classmate", -1.2], ["You always said you’d build it. You did.", "Line sister", 1.4]] : p.honoree ? [["Congratulations on the honor. Well deserved.", "HBCU Achievers", -1]] : [["Thank you for building a home for all of us.", "HBCU Achievers community", 1]];
+  return `
+<div class="cover" style="--h1:${h1};--h2:${h2}"><canvas id="coverCv"></canvas><div class="yr">${p.cls ? "’" + p.cls.slice(2) : esc(yr)}</div></div>
+<section style="padding-bottom:110px"><div class="wrap">
+  <div class="prof-head">
+    ${av(p, 184, true, true)}
+    <div class="who">
+      <div class="nm">${esc(p.name)} ${verified(p) ? seal() : ""}</div>
+      <div class="hd">${esc(p.headline)}</div>
+      <div class="meta">
+        ${p.school ? `<span>${I.cap}${schoolLine(p)}</span>` : ""}
+        ${loc(p) ? `<span>${I.pin}${esc(loc(p))}</span>` : ""}
+        ${p.business ? `<span>${I.bag}${esc(p.business)}</span>` : ""}
+        ${badgeLine(p)}${p.sample ? `<span class="sample-flag">Sample profile</span>` : ""}
+      </div>
+    </div>
+    <div class="prof-acts">
+      <button class="btn btn-gold" data-connect="${p.slug}">${I.plus} Connect</button>
+      <button class="btn btn-ghost" data-gate>${I.msg} Message</button>
+      <button class="btn btn-ghost" data-share="${p.slug}" aria-label="Share profile">${I.share}</button>
+    </div>
+  </div>
+  ${p.honoree && !p.claimed ? `<div class="claim"><div><b style="font:500 20px/1.2 var(--f-d)">Is this you, ${esc(p.name.split(" ").slice(p.name.startsWith("Dr.") || p.name.startsWith("Congresswoman") ? 1 : 0)[0])}?</b><div style="color:#ecc9d1;font-size:14px;margin-top:4px">Your honoree page is reserved. Claim it to add your photo, story and Legacy Line.</div></div><a class="btn btn-gold" href="#/join?claim=${p.slug}">Claim this profile</a></div>` : ""}
+  <div class="prof-stats">
+    ${conns ? `<div><b>${conns}</b><span>Connections</span></div>` : `<div><b>${p.honoree ? p.honoree : "★"}</b><span>${p.honoree ? "Honoree class" : "Founding member"}</span></div>`}
+    <div><b>${skills.reduce((a, s) => a + s[1], 0) || "—"}</b><span>Endorsements</span></div>
+    <div><b>${(p.honors || []).length + (p.honoree ? 1 : 0)}</b><span>Honors</span></div>
+    <div><b>${signs.length + defaults.length}</b><span>Yearbook signatures</span></div>
+    ${p.mentor ? `<div><b style="color:var(--ok)">Open</b><span>To mentoring</span></div>` : ""}
+  </div>
+  <div class="tabs" role="tablist">${["Overview", "Legacy Line", "Honors", "Yearbook"].map((t, i) => `<button class="${i ? "" : "on"}" data-tab="${i}">${t}</button>`).join("")}</div>
+  <div class="prof-grid">
+    <div>
+      <div data-pane="0">
+        <div class="panel"><h3>About</h3><p>${esc(about)}</p></div>
+        <div class="panel"><h3>Featured</h3><div class="feat">
+          ${p.founder ? `<div style="background:url(assets/img/chris-mic.jpg) 50% 20%/cover;position:relative;overflow:hidden"><span class="tag" style="align-self:flex-start;background:rgba(10,8,9,.7)">On stage</span><b style="text-shadow:0 2px 12px #000">Hosting the 3rd Annual HBCU Achiever Awards</b></div>` : ""}
+          ${p.honoree ? `<div style="background:linear-gradient(180deg,rgba(10,8,9,.2),rgba(10,8,9,.9)),url(assets/img/${p.honoree === 2026 ? "presentation" : "stage"}.jpg) 50% 30%/cover"><span class="tag w" style="align-self:flex-start">Award</span><b>${p.honoree} HBCU Achiever Awards honoree</b></div>` : ""}
+          <div><span class="mono">Spotlight reel</span><b>${p.real ? "Video interview coming soon" : "Add a 60-second spotlight video"}</b></div>
+          ${!p.founder && !p.honoree ? `<div><span class="mono">Article</span><b>Share a feature, interview or press mention</b></div>` : ""}
+          ${p.business ? `<div><span class="mono">Business</span><b>${esc(p.business)}</b></div>` : `<div><span class="mono">Pinned</span><b>Pin a project, publication or win</b></div>`}
+        </div></div>
+        ${skills.length ? `<div class="panel"><h3>Endorsed for <span class="mono">Tap to endorse</span></h3><div class="skills">${skills.map(s => `<span class="skill">${esc(s[0])}<button data-endorse>${s[1] ? "+" + s[1] : "+"}</button></span>`).join("")}</div></div>` : ""}
+      </div>
+      <div data-pane="1" hidden><div class="panel"><h3>Legacy Line</h3><div class="timeline">${legacy.map(l => `<div class="tl"><span class="k">${esc(l[0])}</span><b>${esc(l[1])}</b><p>${esc(l[2])}</p></div>`).join("")}</div></div></div>
+      <div data-pane="2" hidden><div class="panel"><h3>Honors &amp; recognition</h3>${(p.honors || []).concat(p.honoree ? [`${p.honoree} HBCU Achiever Awards Honoree`] : []).map(h => `<div style="display:flex;gap:14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)"><span style="width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:rgba(201,163,90,.12);color:var(--gold-2)">${I.star.replace("<svg", '<svg width="18" height="18"')}</span><b style="font-weight:600">${esc(h)}</b></div>`).join("") || `<p style="color:var(--mute)">No honors listed yet.</p>`}</div></div>
+      <div data-pane="3" hidden><div class="panel"><h3>Sign the yearbook</h3>
+        <div class="yb-sign"><textarea id="ybText" maxlength="160" placeholder="Leave ${esc(p.name.split(" ")[0])} a note…"></textarea><button class="btn btn-gold" id="ybBtn" style="height:auto">Sign</button></div>
+        <div class="yb-wall" id="ybWall">${signs.concat(defaults).map((s, i) => `<div class="yb" style="--r:${s[2] ?? (i % 2 ? 1.2 : -1)}deg"><p>“${esc(s[0])}”</p><small>${esc(s[1])}</small></div>`).join("")}</div>
+      </div></div>
+    </div>
+    <aside>
+      <div class="panel"><h3>HBCU DNA</h3><div class="dna">
+        <div><span>Institution</span><b>${esc(p.school || "Pending verification")}</b></div>
+        <div><span>Affiliation</span><b>${esc(p.affiliation || (p.honoree ? "Honoree" : "—"))}</b></div>
+        ${p.greek ? `<div><span>Organization</span><b>${esc(p.greek)}</b></div>` : ""}
+        <div><span>Field</span><b>${esc(p.cat || "—")}</b></div>
+        <div><span>Career level</span><b>${esc(p.level || "—")}</b></div>
+      </div></div>
+      ${p.mentor ? `<div class="panel"><div class="mentor"><span class="pulse"></span><div><b>Open to mentoring</b><div style="font-size:13px;color:var(--mute)">Students and early-career professionals can request a session.</div></div></div><button class="btn btn-ghost" data-gate style="width:100%;justify-content:center;margin-top:14px">Request mentorship</button></div>` : ""}
+      ${p.businessUrl || p.business ? `<div class="panel"><h3>Business</h3><div style="display:flex;gap:14px;align-items:center"><span class="bz"><span class="lg">${esc((p.business || "").split(" ").map(w => w[0]).join("").slice(0, 2))}</span></span><div><b>${esc(p.business)}</b>${p.businessUrl ? `<div><a href="${p.businessUrl}" target="_blank" rel="noopener" style="color:var(--gold-2);font-size:14px">Visit website ↗</a></div>` : ""}</div></div></div>` : ""}
+      <div class="panel"><h3>Achiever Card</h3>
+        <div class="idcard"><div style="display:flex;justify-content:space-between"><svg style="width:34px;height:34px"><use href="#crest"/></svg>${verified(p) ? `<span class="mono" style="color:var(--gold-2);font-size:10px">VERIFIED</span>` : `<span class="mono" style="font-size:10px">PREVIEW</span>`}</div>
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div style="font:500 19px/1.1 var(--f-d)">${esc(p.name)}</div><div class="mono" style="font-size:10px;margin-top:6px">${esc(p.school || "HBCU Achievers")}</div></div><div class="qr">${qr(p.slug)}</div></div></div>
+        <button class="btn btn-ghost" data-share="${p.slug}" style="width:100%;justify-content:center;margin-top:14px">${I.share} Share profile link</button>
+      </div>
+      <div class="panel"><h3>Similar achievers</h3>${P.filter(x => x !== p && (x.cat === p.cat || (p.school && x.school === p.school))).slice(0, 4).map(x => `<a href="#/p/${x.slug}" style="display:flex;gap:12px;align-items:center;padding:9px 0">${av(x, 40)}<div style="min-width:0"><b style="font-size:14px">${esc(x.name)}</b><div style="font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px">${esc(x.headline)}</div></div></a>`).join("") || `<p style="color:var(--mute)">More coming soon.</p>`}</div>
+    </aside>
+  </div>
+</div></section>`;
+}
+function bindProfile(slug) {
+  $$("[data-tab]").forEach(b => b.addEventListener("click", () => {
+    $$("[data-tab]").forEach(x => x.classList.toggle("on", x === b));
+    $$("[data-pane]").forEach(x => x.hidden = x.dataset.pane !== b.dataset.tab);
+  }));
+  const btn = $("#ybBtn");
+  btn && btn.addEventListener("click", () => {
+    const t = $("#ybText").value.trim(); if (!t) return;
+    const k = "yb:" + slug, arr = JSON.parse(localStorage.getItem(k) || "[]");
+    arr.unshift([t, "You · just now", (Math.random() * 3 - 1.5).toFixed(1)]); localStorage.setItem(k, JSON.stringify(arr));
+    $("#ybWall").insertAdjacentHTML("afterbegin", `<div class="yb" style="--r:${arr[0][2]}deg"><p>“${esc(t)}”</p><small>You · just now</small></div>`);
+    $("#ybText").value = ""; toast("Signed. Your note is on their yearbook page.");
+  });
+  const cv = $("#coverCv"); if (cv) cleanup.push(constellation(cv, { n: 50, link: 130 }));
+}
+
+/* ---------- AWARDS ---------- */
+function vAwards() {
+  const h26 = P.filter(p => p.honoree === 2026), h25 = P.filter(p => p.honoree === 2025);
+  const hon = p => `<a class="hon rv" href="#/p/${p.slug}">${av(p, 88, true)}<div class="nm">${esc(p.name)}</div><div class="hd">${esc(p.headline)}</div><span class="tag w" style="align-self:flex-start">${p.honoree} Honoree</span></a>`;
+  return `
+<section class="phead" style="padding-bottom:0"><div class="wrap">
+  <span class="kicker">HBCU Achiever Awards</span>
+  <h1 class="h1">Celebrating excellence. <span class="it gold-text">Honoring impact.</span></h1>
+  <p class="lede">A permanent record of the people the HBCU family has stood up to applaud. Presented by Vote Influencers in Washington, D.C.</p>
+</div></section>
+<section class="sec" style="padding-top:60px"><div class="wrap">
+  <div class="mosaic">
+    <figure class="m1"><img src="assets/img/presentation.jpg" alt="Award presentation, 2026"></figure>
+    <figure class="m2"><img src="assets/img/stage-wide.jpg" alt="Honoree speaking, 2026" loading="lazy"></figure>
+    <figure class="m3"><img src="assets/img/crystals.jpg" alt="Crystal awards" loading="lazy"></figure>
+    <figure class="m4"><img src="assets/img/crowd-2.jpg" alt="Audience, 2026" loading="lazy"></figure>
+    <figure class="m5"><img src="assets/img/chris-mic.jpg" alt="Christopher Smith hosting" loading="lazy" style="object-position:50% 20%"></figure>
+  </div>
+</div></section>
+<section class="sec" style="padding-top:0"><div class="wrap">
+  <div class="sec-head"><div><span class="kicker">Class of 2026 · 3rd Annual</span><h2 class="h2">September 17, 2026</h2></div><button class="btn btn-gold" data-recap>${I.play} Watch the recap</button></div>
+  <div class="hon-wall">${h26.map(hon).join("")}</div>
+  <p class="note">Additional 2026 honorees will be added as the class roster is confirmed.</p>
+  <div class="sec-head" style="margin-top:100px"><div><span class="kicker">Class of 2025</span><h2 class="h2">Kitchen + Kocktails, Washington, D.C.</h2></div><p class="lede">Thursday, September 25, 2025.</p></div>
+  <div class="hon-wall">${h25.map(hon).join("")}</div>
+</div></section>
+<section class="sec light"><div class="wrap">
+  <div class="sec-head"><div><span class="kicker">Award categories</span><h2 class="h2">Eleven ways to <span class="it">be recognized.</span></h2></div><a class="btn btn-dark" href="#/nominate">Nominate an achiever ${I.arrow}</a></div>
+  <div class="awgrid">${HA.awards.map((a, i) => `<div class="aw rv"><i>${String(i + 1).padStart(2, "0")}</i><div><b>${a[0]}</b><p>${a[1]}</p></div></div>`).join("")}</div>
+  <div class="claim" style="background:#fff;border-color:rgba(142,28,53,.25);color:var(--ink)"><div><b style="font:500 20px/1.2 var(--f-d)">Selection is independent.</b><div style="color:#5e544a;font-size:14px;margin-top:4px">Awards are never tied to paid membership or sponsorship. That is what makes the honor mean something.</div></div><a class="btn btn-ghost" href="#/about">Our standards</a></div>
+</div></section>`;
+}
+
+/* ---------- BUSINESSES ---------- */
+function vBusinesses() {
+  return `
+<section class="phead"><div class="wrap"><span class="kicker">HBCU Business Directory</span><h1 class="h1">Buy from <span class="it gold-text">the family.</span></h1><p class="lede">HBCU-connected businesses and services, verified and searchable. Every Achiever Profile can list a business at no extra cost.</p></div></section>
+<section style="padding-bottom:120px"><div class="wrap">
+  <div class="dir-top"><form class="search" onsubmit="return false" style="max-width:none;flex:1">${I.search}<input id="bQ" placeholder="Search services, owners, cities…"></form><a class="btn btn-gold" href="#/join">List your business</a></div>
+  <div class="biz" id="bizList">${bizCards(HA.businesses)}</div>
+</div></section>`;
+}
+const bizCards = list => list.map(b => { const o = bySlug[b.owner]; return `<div class="bz rv in"><div style="display:flex;justify-content:space-between;align-items:flex-start"><span class="lg">${esc(b.name.split(" ").filter(w => /^[A-Z]/.test(w)).map(w => w[0]).join("").slice(0, 2))}</span>${b.sample ? `<span class="sample-flag">Sample</span>` : `<span class="tag">Verified</span>`}</div><b style="font:500 22px/1.2 var(--f-d)">${esc(b.name)}</b><div style="color:var(--mute);font-size:14.5px">${esc(b.blurb)}</div><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tag">${esc(b.cat)}</span><span class="tag">${esc(b.city)}</span></div><a href="#/p/${o.slug}" style="display:flex;gap:10px;align-items:center;margin-top:auto;padding-top:14px;border-top:1px solid var(--line)">${av(o, 34)}<span style="font-size:13.5px"><b>${esc(o.name)}</b><br><span style="color:var(--mute)">${esc(o.school)}</span></span></a>${b.url ? `<a class="btn btn-ghost btn-sm" href="${b.url}" target="_blank" rel="noopener">Visit website ↗</a>` : ""}</div>`; }).join("");
+
+/* ---------- EVENTS ---------- */
+function vEvents() {
+  return `
+<section class="phead"><div class="wrap"><span class="kicker">Regional events</span><h1 class="h1">Pull up. <span class="it gold-text">Plug in.</span></h1><p class="lede">Pop-ups, networking nights and community engagement in the cities where the HBCU family lives and leads. Members get early access and member pricing.</p></div></section>
+<section style="padding-bottom:120px"><div class="wrap"><div class="events">${HA.events.map(e => `<div class="ev rv ${e.hero ? "hero" : ""}"><span class="city">${esc(e.city)}</span><b style="font:400 ${e.hero ? "clamp(34px,4vw,54px)" : "28px"}/1.05 var(--f-d)">${esc(e.title)}</b><div style="color:${e.hero ? "#ecc9d1" : "var(--mute)"}">${esc(e.kind)}</div><div class="mono" style="margin-top:auto">${esc(e.when)}</div><button class="btn ${e.hero ? "btn-gold" : "btn-ghost"} btn-sm" data-notify style="align-self:flex-start">Notify me</button></div>`).join("")}</div>
+<div class="sec-head" style="margin-top:100px"><div><span class="kicker">Past · 2026</span><h2 class="h2">3rd Annual HBCU Achiever Awards</h2></div><button class="btn btn-gold" data-recap>${I.play} Watch the recap</button></div>
+<div class="mosaic"><figure class="m1"><img src="assets/img/room.jpg" alt="The room, 2026" loading="lazy"></figure><figure class="m2"><img src="assets/img/group-delta.jpg" alt="Guests, 2026" loading="lazy"></figure><figure class="m3"><img src="assets/img/lounge.jpg" alt="Lounge, 2026" loading="lazy"></figure><figure class="m4"><img src="assets/img/group-brothers.jpg" alt="Guests, 2026" loading="lazy"></figure><figure class="m5"><img src="assets/img/crowd.jpg" alt="Crowd, 2026" loading="lazy"></figure></div>
+</div></section>`;
+}
+
+/* ---------- SCHOOLS ---------- */
+function vSchools() {
+  const states = [...new Set(HA.schools.map(s => s.st))].sort();
+  return `
+<section class="phead"><div class="wrap"><span class="kicker">HBCU schools</span><h1 class="h1">Discover achievers <span class="it gold-text">by institution.</span></h1><p class="lede">Pick a yard. See who came from there, where they are now and who’s open to mentoring the next class. Attended but didn’t graduate? You belong here too, with your affiliation shown accurately.</p></div></section>
+<section class="sec light" style="padding-top:80px"><div class="wrap">
+  <div class="dir-top"><form class="search" onsubmit="return false" style="max-width:none;flex:1;background:#fff;border-color:rgba(10,8,9,.15)">${I.search}<input id="sQ" placeholder="Search ${HA.schools.length} HBCUs…" style="color:var(--ink)"></form>
+  <select class="field" id="sSt" style="width:auto;background-color:#fff;color:var(--ink);border-color:rgba(10,8,9,.15)"><option value="">All states</option>${states.map(s => `<option>${s}</option>`).join("")}</select></div>
+  <div class="schools" id="schoolList"></div>
+</div></section>`;
+}
+function renderSchools() {
+  const q = ($("#sQ").value || "").toLowerCase(), st = $("#sSt").value;
+  $("#schoolList").innerHTML = HA.schools.filter(s => (!q || (s.name + s.city).toLowerCase().includes(q)) && (!st || s.st === st)).map(s => {
+    const n = P.filter(p => p.school === s.name).length;
+    const mk = s.name.replace(/University|College|of|the|at|and|State|&/g, " ").trim().split(/\s+/).map(w => w[0]).join("").slice(0, 3);
+    return `<a class="school" href="#/whos-who?school=${encodeURIComponent(s.name)}"><span class="mk">${mk}</span><span><b>${esc(s.name)}</b><span>${esc(s.city)}, ${s.st}</span></span>${n ? `<em>${n}</em>` : ""}</a>`;
+  }).join("");
+}
+
+/* ---------- JOIN ---------- */
+function vJoin(params) {
+  const claim = bySlug[params.get("claim")];
+  return `
+<section class="phead"><div class="wrap"><span class="kicker">${claim ? "Claim your honoree page" : "Join the network"}</span><h1 class="h1">${claim ? `Welcome, <span class="it gold-text">${esc(claim.name)}.</span>` : `Build your page in the <span class="it gold-text">Who's Who.</span>`}</h1><p class="lede">Three short steps. Watch your profile come to life on the right as you type. Every profile is reviewed by our editorial team before it publishes.</p></div></section>
+<section style="padding-bottom:120px"><div class="wrap formwrap">
+  <form id="joinForm" class="panel" style="padding:36px">
+    <div class="steps"><span class="on"></span><span></span><span></span></div>
+    <div data-step="0">
+      <h3 class="h3" style="margin-bottom:22px">Your HBCU connection</h3>
+      <div class="fgrid2">
+        <label class="fl full">Full name<input class="field" name="name" required value="${claim ? esc(claim.name) : ""}" placeholder="Dr. Angela Williams"></label>
+        <label class="fl">HBCU<select class="field" name="school" required><option value="">Choose your HBCU</option>${HA.schools.map(s => `<option>${esc(s.name)}</option>`).join("")}</select></label>
+        <label class="fl">Affiliation<select class="field" name="aff"><option>Alumnus / Alumna</option><option>Attended</option><option>Current student</option><option>Faculty / Staff</option></select></label>
+        <label class="fl">Class year (if applicable)<input class="field" name="cls" inputmode="numeric" maxlength="4" placeholder="2005"></label>
+        <label class="fl">Organization (optional)<input class="field" name="greek" placeholder="Fraternity, sorority, band, team…"></label>
+      </div>
+    </div>
+    <div data-step="1" hidden>
+      <h3 class="h3" style="margin-bottom:22px">Your work</h3>
+      <div class="fgrid2">
+        <label class="fl full">Headline<input class="field" name="headline" value="${claim ? esc(claim.headline) : ""}" placeholder="Healthcare Executive & Community Advocate"></label>
+        <label class="fl">Professional category<select class="field" name="cat">${HA.categories.map(c => `<option>${c}</option>`).join("")}</select></label>
+        <label class="fl">Career level<select class="field" name="level">${HA.levels.map(c => `<option>${c}</option>`).join("")}</select></label>
+        <label class="fl">City<input class="field" name="city" placeholder="Atlanta"></label>
+        <label class="fl">State<input class="field" name="st" maxlength="2" placeholder="GA"></label>
+        <label class="fl">Business name (optional)<input class="field" name="business"></label>
+        <label class="fl">LinkedIn or website<input class="field" name="url" placeholder="https://"></label>
+        <label class="fl full">Short bio<textarea class="field" name="bio" placeholder="What you do, who you serve and what you’re proud of."></textarea></label>
+      </div>
+    </div>
+    <div data-step="2" hidden>
+      <h3 class="h3" style="margin-bottom:22px">Contact &amp; permissions</h3>
+      <div class="fgrid2">
+        <label class="fl">Email<input class="field" type="email" name="email" required></label>
+        <label class="fl">Phone (optional)<input class="field" type="tel" name="phone"></label>
+        <label class="toggle fl full" style="font-weight:600">I’m open to mentoring students and early-career professionals<input type="checkbox" name="mentor"><i></i></label>
+        <label class="toggle fl full" style="font-weight:600">Show my email to verified members<input type="checkbox" name="showEmail"><i></i></label>
+      </div>
+      <div class="panel" style="margin-top:20px;background:var(--ink)"><div style="display:flex;justify-content:space-between;align-items:baseline"><b>Achiever Profile · annual</b><b style="font:400 34px/1 var(--f-d)" class="gold-text">$100</b></div><p class="note" style="margin-top:8px">Secure checkout opens at launch. Submit now to reserve your page and we’ll send your payment link after editorial review.</p></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;margin-top:28px;gap:10px">
+      <button type="button" class="btn btn-ghost" id="jBack" style="visibility:hidden">Back</button>
+      <button type="button" class="btn btn-gold" id="jNext">Continue ${I.arrow}</button>
+    </div>
+  </form>
+  <div class="preview-sticky">
+    <div class="mono" style="color:var(--gold);margin-bottom:14px">Live preview</div>
+    <div class="ycard" id="jPrev" style="--h1:345;--h2:42"></div>
+    <p class="note">Add your professional photo after approval. Free portrait sessions are offered at regional Yearbook Portrait Days.</p>
+  </div>
+</div></section>`;
+}
+function bindJoin() {
+  const form = $("#joinForm"); let step = 0;
+  const data = () => Object.fromEntries(new FormData(form));
+  const preview = () => {
+    const d = data(), name = d.name || "Your Name";
+    const p = { name, initials: name.replace(/^(Dr|Rev|Col)\.?\s+/, "").split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase(), headline: d.headline || "Your headline", school: d.school, cls: d.cls, city: d.city, st: (d.st || "").toUpperCase(), tone: [345, 42], affiliation: d.aff };
+    $("#jPrev").innerHTML = yCard({ ...p, slug: "preview" }).replace(/^\s*<div class="ycard"[^>]*>/, "").replace(/<\/div>\s*$/, "");
+    $("#jPrev .ft").innerHTML = `<span class="tag">${esc(d.cat || "Your field")}</span>${d.mentor ? `<span class="tag ok">Open to mentor</span>` : ""}`;
+  };
+  form.addEventListener("input", preview); preview();
+  const show = () => { $$("[data-step]").forEach(s => s.hidden = +s.dataset.step !== step); $$(".steps span").forEach((s, i) => s.classList.toggle("on", i <= step)); $("#jBack").style.visibility = step ? "visible" : "hidden"; $("#jNext").innerHTML = step === 2 ? `Submit for review ${I.arrow}` : `Continue ${I.arrow}`; };
+  $("#jBack").addEventListener("click", () => { step--; show(); });
+  $("#jNext").addEventListener("click", () => {
+    const cur = $(`[data-step="${step}"]`); const bad = $$("[required]", cur).find(i => !i.value);
+    if (bad) { bad.focus(); bad.style.borderColor = "var(--wine-2)"; toast("Please fill in the required fields."); return; }
+    if (step < 2) { step++; show(); return; }
+    const d = data();
+    const body = Object.entries(d).map(([k, v]) => `${k}: ${v}`).join("\n");
+    location.href = `mailto:${CONTACT}?subject=${encodeURIComponent("HBCU Achievers profile request: " + d.name)}&body=${encodeURIComponent(body)}`;
+    form.innerHTML = `<div class="ok-box"><h3 class="h3">You’re in line, ${esc(d.name.split(" ")[0])}.</h3><p style="margin-top:10px;color:var(--cream-2)">Your email app opened with your profile details. Send it and our editorial team will verify your HBCU affiliation, then reply with your payment link to publish.</p><a class="btn btn-gold" href="#/whos-who" style="margin-top:20px">Explore the Who's Who</a></div>`;
+  });
+}
+
+/* ---------- NOMINATE ---------- */
+function vNominate() {
+  return `
+<section class="phead"><div class="wrap"><span class="kicker">Nominate an achiever</span><h1 class="h1">Who deserves <span class="it gold-text">the stage?</span></h1><p class="lede">The best honorees are often the ones nobody has nominated yet. Nominations are free, reviewed by our selection team and never tied to membership or sponsorship.</p></div></section>
+<section style="padding-bottom:120px"><div class="wrap formwrap">
+  <form id="nomForm" class="panel" style="padding:36px">
+    <div class="fgrid2">
+      <label class="fl">Nominee’s name<input class="field" name="nominee" required></label>
+      <label class="fl">Award category<select class="field" name="award">${HA.awards.map(a => `<option>${a[0]}</option>`).join("")}</select></label>
+      <label class="fl">HBCU<select class="field" name="school"><option value="">Choose</option>${HA.schools.map(s => `<option>${esc(s.name)}</option>`).join("")}</select></label>
+      <label class="fl">Current role<input class="field" name="role"></label>
+      <label class="fl full">Why this person? (impact, accomplishments, sources)<textarea class="field" name="why" required style="min-height:160px"></textarea></label>
+      <label class="fl">Your name<input class="field" name="by" required></label>
+      <label class="fl">Your email<input class="field" type="email" name="email" required></label>
+    </div>
+    <button class="btn btn-gold" style="margin-top:24px">Submit nomination ${I.arrow}</button>
+  </form>
+  <aside><div class="panel"><h3>What happens next</h3><div class="timeline">${HA.process.slice(0, 5).map(s => `<div class="tl"><b style="font-size:18px">${s[0]}</b><p>${s[1]}</p></div>`).join("")}</div></div></aside>
+</div></section>`;
+}
+function bindNominate() {
+  $("#nomForm").addEventListener("submit", e => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+    location.href = `mailto:${CONTACT}?subject=${encodeURIComponent("HBCU Achiever nomination: " + d.nominee + " (" + d.award + ")")}&body=${encodeURIComponent(Object.entries(d).map(([k, v]) => `${k}: ${v}`).join("\n"))}`;
+    e.target.innerHTML = `<div class="ok-box"><h3 class="h3">Thank you for nominating ${esc(d.nominee)}.</h3><p style="margin-top:10px;color:var(--cream-2)">Your email app opened with the nomination. Send it and our selection team will begin research and verification.</p></div>`;
+  });
+}
+
+/* ---------- PARTNERS ---------- */
+function vPartners() {
+  const tiers = [["Presenting Partner", "Name on the HBCU Achiever Awards, homepage feature, stage remarks, premium table."], ["Category Partner", "Own an award category for the year, on stage and on every honoree page in that category."], ["Regional Partner", "Present a city series: Atlanta, Charlotte, Houston, Nashville, Columbia or D.C."], ["Community Sponsor", "HBCU-owned and local businesses supporting the yearbook and events."]];
+  return `
+<section class="phead"><div class="wrap"><span class="kicker">Sponsors &amp; partners</span><h1 class="h1">Invest where <span class="it gold-text">excellence lives.</span></h1><p class="lede">Reach a verified national network of HBCU professionals, entrepreneurs and leaders, and stand beside the people they celebrate.</p></div></section>
+<section style="padding-bottom:120px"><div class="wrap">
+  <div class="awards-band" style="border-radius:var(--r-lg);overflow:hidden;min-height:480px;margin-bottom:60px"><div class="ph" style="background-image:url(assets/img/group-brothers.jpg)"></div><div class="tx"><span class="kicker">Presented by</span><h2 class="h2" style="color:#fff;margin-top:16px">Vote Influencers</h2><p class="lede" style="color:#ecc9d1;margin-top:16px">The civic engagement company behind the HBCU Achiever Awards, connecting culture, community and the ballot box.</p><a class="btn btn-gold" href="https://voteinfluencers.com/" target="_blank" rel="noopener" style="margin-top:26px;align-self:flex-start">voteinfluencers.com ↗</a></div></div>
+  <div class="biz">${tiers.map((t, i) => `<div class="bz rv"><span class="mono" style="color:var(--gold)">Tier 0${i + 1}</span><b style="font:500 26px/1.15 var(--f-d)">${t[0]}</b><p style="color:var(--mute)">${t[1]}</p></div>`).join("")}</div>
+  <div class="claim"><div><b style="font:500 22px/1.2 var(--f-d)">Let’s build your partnership.</b><div style="color:#ecc9d1;font-size:14px;margin-top:4px">Partnerships support the platform and events. They never influence awards selection.</div></div><a class="btn btn-gold" href="mailto:${CONTACT}?subject=HBCU%20Achievers%20partnership">Start the conversation</a></div>
+</div></section>`;
+}
+
+/* ---------- ABOUT ---------- */
+function vAbout() {
+  const c = bySlug["christopher-smith"];
+  return `
+<section class="phead"><div class="wrap"><span class="kicker">About HBCU Achievers</span><h1 class="h1">Celebrating Excellence. Connecting Generations. <span class="it gold-text">Building Legacy.</span></h1><p class="lede">HBCU Achievers is a national professional directory, living digital yearbook, recognition platform and networking community for everyone connected to Historically Black Colleges and Universities. Not only the celebrities and executives: every level of professional achievement.</p></div></section>
+<section class="sec" style="padding-top:20px"><div class="wrap">
+  <div class="awards-band" style="border-radius:var(--r-lg);overflow:hidden;min-height:560px">
+    <div class="ph" style="background-image:url(${c.photo});background-position:50% 15%"></div>
+    <div class="tx"><span class="kicker">Founder</span><h2 class="h2" style="color:#fff;margin-top:16px">${esc(c.name)}</h2><p style="color:var(--gold-2);margin-top:8px;font-weight:600">${esc(c.school)} · ${esc(c.greek)}</p><p class="lede" style="color:#ecc9d1;margin-top:18px">${esc(c.about)}</p><a class="btn btn-gold" href="#/p/${c.slug}" style="margin-top:26px;align-self:flex-start">View Chris’s profile ${I.arrow}</a></div>
+  </div>
+</div></section>
+<section class="sec" style="padding-top:0"><div class="wrap">
+  <div class="sec-head"><div><span class="kicker">How achievers are found</span><h2 class="h2">We don’t wait for you <span class="it">to find us.</span></h2></div><p class="lede">An active talent discovery operation researches, verifies and personally invites people making an impact, then puts every profile through editorial review.</p></div>
+  <div class="process">${HA.process.map(s => `<div class="rv"><b>${s[0]}</b><p>${s[1]}</p></div>`).join("")}</div>
+  <div class="logos" style="margin-top:40px;grid-template-columns:repeat(3,1fr)">${HA.sources.map(s => `<div style="aspect-ratio:auto;padding:26px;text-align:left;display:block;text-transform:none;letter-spacing:0;font-family:var(--f-u)"><b style="display:block;color:var(--cream);font-size:15px">${s[0]}</b><span style="font-size:13.5px">${s[1]}</span></div>`).join("")}</div>
+</div></section>
+<section class="sec light"><div class="wrap">
+  <div class="sec-head"><div><span class="kicker">Editorial standards</span><h2 class="h2">Accuracy first. <span class="it">Always.</span></h2></div></div>
+  <div class="explore">
+    <div class="etile"><div class="h3">Verified affiliation</div><p>Every HBCU connection is confirmed. Attended but didn’t graduate? You’re welcome, and your affiliation is shown accurately.</p></div>
+    <div class="etile"><div class="h3">Approved by you</div><p>Nothing publishes until the achiever approves their biography, photo and contact permissions.</p></div>
+    <div class="etile dark"><div class="h3">Awards stay independent</div><p>Selection is never tied to paid membership or sponsorship. That protects every honoree’s credibility.</p></div>
+  </div>
+</div></section>`;
+}
+
+/* ======================================================================
+   ROUTER + GLOBAL BEHAVIOR
+   ====================================================================== */
+let cleanup = [];
+function route() {
+  cleanup.forEach(f => f && f()); cleanup = [];
+  const [path, qs] = (location.hash.slice(1) || "/").split("?");
+  const params = new URLSearchParams(qs || "");
+  const parts = path.split("/").filter(Boolean);
+  const r = parts[0] || "";
+  const views = {
+    "": () => [vHome(), bindHome], "whos-who": () => [vWhosWho(params), bindWhosWho], p: () => [vProfile(parts[1]), () => bindProfile(parts[1])],
+    awards: () => [vAwards()], businesses: () => [vBusinesses(), bindBiz], events: () => [vEvents()], schools: () => [vSchools(), bindSchools],
+    join: () => [vJoin(params), bindJoin], nominate: () => [vNominate(), bindNominate], partners: () => [vPartners()], about: () => [vAbout()]
+  };
+  const [html, bind] = (views[r] || views[""])();
+  app.innerHTML = html; app.classList.remove("page-enter"); void app.offsetWidth; app.classList.add("page-enter");
+  window.scrollTo({ top: 0, behavior: "instant" });
+  $$(".links a").forEach(a => a.classList.toggle("on", a.dataset.r === r));
+  const titles = { "whos-who": "Who's Who", awards: "Achiever Awards", businesses: "Business Directory", events: "Events", schools: "HBCU Schools", join: "Join", nominate: "Nominate", partners: "Partners", about: "About", p: bySlug[parts[1]]?.name };
+  document.title = (titles[r] ? titles[r] + " · " : "") + "HBCU Achievers";
+  bind && bind();
+  reveal();
+}
+function bindHome() {
+  const cv = $("#heroCv"); cleanup.push(constellation(cv, { n: innerWidth < 760 ? 40 : 80 }));
+  $("#heroSearch").addEventListener("submit", e => { e.preventDefault(); location.hash = "#/whos-who?q=" + encodeURIComponent(new FormData(e.target).get("q") || ""); });
+  $$("[data-rail]").forEach(b => b.addEventListener("click", () => $("#rail").scrollBy({ left: +b.dataset.rail * 320, behavior: "smooth" })));
+  const st = $("#stack"), c1 = $(".pcard.c1", st);
+  const tilt = e => { const r = st.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5; c1.style.transform = `translateX(-50%) rotateY(${x * 18 - 4}deg) rotateX(${-y * 12 + 2}deg)`; };
+  st.addEventListener("mousemove", tilt); st.addEventListener("mouseleave", () => c1.style.transform = "");
+  $$(".city").forEach(g => g.addEventListener("click", () => { location.hash = "#/whos-who?city=" + encodeURIComponent(g.dataset.city); }));
+}
+function bindBiz() { $("#bQ").addEventListener("input", e => { const q = e.target.value.toLowerCase(); $("#bizList").innerHTML = bizCards(HA.businesses.filter(b => (b.name + b.cat + b.city + b.blurb + bySlug[b.owner].name).toLowerCase().includes(q))); }); }
+function bindSchools() { renderSchools(); $("#sQ").addEventListener("input", renderSchools); $("#sSt").addEventListener("change", renderSchools); }
+
+/* reveal on scroll */
+let io;
+function reveal() {
+  io && io.disconnect();
+  io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
+  $$(".rv:not(.in)").forEach((el, i) => { el.style.transitionDelay = (i % 6) * 60 + "ms"; io.observe(el); });
+}
+
+/* toast */
+let tt;
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 2600); }
+
+/* delegated actions */
+document.addEventListener("click", e => {
+  const c = e.target.closest("[data-connect]");
+  if (c) { e.preventDefault(); c.classList.add("on"); c.innerHTML = "✓ Requested"; c.disabled = true; toast(`Connection request queued for ${bySlug[c.dataset.connect]?.name || "this achiever"}. Live at launch.`); return; }
+  const k = e.target.closest("[data-kudos]");
+  if (k) { const on = k.classList.toggle("on"); const s = $("span", k); s.textContent = +k.dataset.kudos + (on ? 1 : 0); return; }
+  const en = e.target.closest("[data-endorse]");
+  if (en) { if (!en.classList.contains("on")) { en.classList.add("on"); const n = parseInt(en.textContent.replace("+", "")) || 0; en.textContent = "+" + (n + 1); toast("Endorsed."); } return; }
+  if (e.target.closest("[data-gate]")) { e.preventDefault(); toast("Members-only. Claim your profile to post, message and mentor."); return; }
+  if (e.target.closest("[data-notify]")) { toast("You’ll be first to know when dates drop."); return; }
+  const sh = e.target.closest("[data-share]");
+  if (sh) { const url = location.href.split("#")[0] + "#/p/" + sh.dataset.share; (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast("Profile link copied."), () => toast(url)); return; }
+  if (e.target.closest("[data-recap]")) { openRecap(); return; }
+  if (e.target.id === "vmodal") closeRecap();
+  if (e.target.closest(".drawer a")) closeDrawer();
+});
+
+/* recap modal (Drive preview) */
+function openRecap() { $("#vbox").innerHTML = `<iframe src="${RECAP}" allow="autoplay; fullscreen" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>`; $("#vmodal").classList.add("open"); }
+function closeRecap() { $("#vmodal").classList.remove("open"); $("#vbox").innerHTML = ""; }
+
+/* nav */
+const nav = $("#nav");
+addEventListener("scroll", () => nav.classList.toggle("solid", scrollY > 30), { passive: true });
+const drawer = $("#drawer");
+const closeDrawer = () => { drawer.classList.remove("open"); drawer.setAttribute("aria-hidden", "true"); };
+$("#burger").addEventListener("click", () => { drawer.classList.add("open"); drawer.setAttribute("aria-hidden", "false"); });
+$("#dClose").addEventListener("click", closeDrawer);
+
+/* card spotlight */
+document.addEventListener("pointermove", e => { const c = e.target.closest(".acard"); if (c) { const r = c.getBoundingClientRect(); c.style.setProperty("--mx", e.clientX - r.left + "px"); c.style.setProperty("--my", e.clientY - r.top + "px"); } });
+
+/* command palette */
+const ck = $("#cmdk"), kIn = $("#kIn"), kRes = $("#kRes"); let sel = 0, hits = [];
+const openK = () => { ck.classList.add("open"); kIn.value = ""; renderK(); setTimeout(() => kIn.focus(), 30); };
+const closeK = () => ck.classList.remove("open");
+function renderK() {
+  const q = kIn.value.toLowerCase().trim();
+  const ppl = P.filter(p => !q || [p.name, p.headline, p.school, p.city, p.cat].join(" ").toLowerCase().includes(q)).slice(0, 7).map(p => ({ href: "#/p/" + p.slug, html: `${av(p, 38)}<span><b>${esc(p.name)}</b><small>${esc(p.headline)}</small></span>` }));
+  const sch = q ? HA.schools.filter(s => s.name.toLowerCase().includes(q)).slice(0, 3).map(s => ({ href: "#/whos-who?school=" + encodeURIComponent(s.name), html: `<span class="mk" style="width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--burg);color:var(--gold-2)">${I.cap.replace("<svg", '<svg width="18" height="18"')}</span><span><b>${esc(s.name)}</b><small>${esc(s.city)}, ${s.st} · see achievers</small></span>` })) : [];
+  hits = ppl.concat(sch); sel = 0;
+  kRes.innerHTML = hits.map((h, i) => `<a href="${h.href}" class="${i ? "" : "sel"}">${h.html}</a>`).join("") || `<div style="padding:20px;color:var(--mute)">No matches. <a href="#/nominate" style="color:var(--gold-2)">Nominate someone?</a></div>`;
+}
+kIn.addEventListener("input", renderK);
+kIn.addEventListener("keydown", e => {
+  const as = $$("a", kRes);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + as.length) % as.length; as.forEach((a, i) => a.classList.toggle("sel", i === sel)); }
+  if (e.key === "Enter" && as[sel]) { location.hash = as[sel].getAttribute("href"); closeK(); }
+});
+kRes.addEventListener("click", e => { if (e.target.closest("a")) closeK(); });
+ck.addEventListener("click", e => { if (e.target === ck) closeK(); });
+$("#kOpen").addEventListener("click", openK);
+addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); ck.classList.contains("open") ? closeK() : openK(); }
+  if (e.key === "Escape") { closeK(); closeRecap(); closeDrawer(); }
+});
+
+$("#yr").textContent = new Date().getFullYear();
+addEventListener("hashchange", route);
+route();
+})();
