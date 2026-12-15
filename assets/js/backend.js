@@ -170,7 +170,7 @@ async function meProfile(box) {
 <form id="pf" class="dash-main">
   ${locked ? `<div class="banner-gold">Your page is with the editors. You can keep editing; changes save to your draft and go out with your review.</div>` : ""}
   <div class="panel"><h3 class="h3">Photo &amp; identity</h3>
-    <div class="photo-row">${photoEl(m, 96)}<div><label class="btn btn-ghost btn-sm" style="cursor:pointer">Upload a photo<input type="file" accept="image/*" id="pfPhoto" hidden></label><p class="note">A clear, professional headshot. Square, at least 600px. JPG or PNG.</p></div></div>
+    <div class="photo-row">${photoEl(m, 96)}<div><label class="btn btn-ghost btn-sm" style="cursor:pointer">Upload a photo<input type="file" accept="image/*" id="pfPhoto" hidden></label><p class="note">A clear, professional headshot, JPG or PNG. You’ll frame it next so your whole head shows.</p></div></div>
     <div class="fgrid2">
       <label class="fl full">Full name<input class="field" name="full_name" value="${esc(m.full_name)}" required></label>
       <label class="fl full">Headline<input class="field" name="headline" value="${esc(m.headline)}" maxlength="120" placeholder="Founder & CEO, Johnson Logistics Group"></label>
@@ -241,7 +241,9 @@ async function meProfile(box) {
   $("#pfPhoto").onchange = async e => {
     const file = e.target.files[0]; if (!file) return; if (file.size > 8e6) return U().toast("Please use a photo under 8 MB");
     $("#saveState").textContent = "Uploading photo…";
-    const blob = await squareJpeg(file, 800), path = `${S.user.id}/avatar-${Date.now()}.jpg`;
+    const blob = await frameHeadshot(file); if (!blob) { e.target.value = ""; $("#saveState").textContent = "All changes saved"; return; }
+    $("#saveState").textContent = "Uploading photo…";
+    const path = `${S.user.id}/avatar-${Date.now()}.jpg`;
     const { error } = await sb.storage.from("photos").upload(path, blob, { contentType: "image/jpeg", upsert: true }); if (error) return fail(error, "Upload failed");
     const url = sb.storage.from("photos").getPublicUrl(path).data.publicUrl;
     const { data } = await sb.from("profiles").update({ photo_url: url }).eq("id", S.me.id).select().single(); S.me = data || { ...S.me, photo_url: url };
@@ -250,9 +252,43 @@ async function meProfile(box) {
   };
   preview();
 }
-function squareJpeg(file, size) {
-  return new Promise((res, rej) => { const img = new Image(); img.onload = () => { const s = Math.min(img.width, img.height), c = document.createElement("canvas"); c.width = c.height = Math.min(size, s);
-    c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) * 0.35, s, s, 0, 0, c.width, c.height); c.toBlob(b => b ? res(b) : rej(new Error("photo")), "image/jpeg", 0.88); }; img.onerror = rej; img.src = URL.createObjectURL(file); });
+/* Headshot framing: the member positions their photo so the whole head (with room above) sits inside the circle.
+   Nothing is auto-cropped blindly; face rule: no half faces, no cut-off head tops. */
+HA.frameHeadshot = file => frameHeadshot(file);
+function frameHeadshot(file) {
+  return new Promise(resolve => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onerror = () => { U().toast("That file isn’t a photo we can read"); resolve(null); };
+    img.onload = () => {
+      const S0 = Math.min(340, innerWidth - 96); let zoom = 1, x = 0, y = 0, base = Math.max(S0 / img.width, S0 / img.height);
+      // start with the top-center of the photo in frame (headshots usually have the head in the upper third)
+      const clamp = () => { const w = img.width * base * zoom, h = img.height * base * zoom; x = Math.min(0, Math.max(S0 - w, x)); y = Math.min(0, Math.max(S0 - h, y)); };
+      x = (S0 - img.width * base) / 2; y = Math.min(0, -(img.height * base - S0) * 0.12); clamp();
+      let done = false;
+      const close = sheet(`<span class="kicker">Profile photo</span><h2 class="h3" style="margin:8px 0 6px">Frame your headshot</h2>
+        <p class="note" style="margin-bottom:18px">Drag to position and use the slider to size it. Keep your whole head inside the circle, with a little space above your hair.</p>
+        <div class="framer" id="fr" style="--s:${S0}px"><img src="${url}" alt="" draggable="false"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><mask id="frm"><rect width="100" height="100" fill="#fff"/><circle cx="50" cy="50" r="48" fill="#000"/></mask></defs><rect width="100" height="100" fill="rgba(10,8,9,.62)" mask="url(#frm)"/><circle cx="50" cy="50" r="48" fill="none" stroke="#c9a35a" stroke-width=".6"/><path d="M50 12v6M50 82v6M12 50h6M82 50h6" stroke="rgba(233,207,149,.5)" stroke-width=".4"/></svg></div>
+        <label class="fl" style="margin-top:16px">Size<input type="range" id="frz" min="1" max="3" step="0.01" value="1"></label>
+        <div class="sheet-acts"><button class="btn btn-ghost" data-close>Cancel</button><span style="flex:1"></span><button class="btn btn-gold" id="frok">Use this photo</button></div>`, (d, cl) => {
+        const fr = $("#fr", d), im = fr.querySelector("img");
+        const draw = () => { clamp(); im.style.width = img.width * base * zoom + "px"; im.style.transform = `translate(${x}px,${y}px)`; };
+        draw();
+        let drag = null;
+        fr.addEventListener("pointerdown", e => { drag = [e.clientX - x, e.clientY - y]; fr.setPointerCapture(e.pointerId); });
+        fr.addEventListener("pointermove", e => { if (!drag) return; x = e.clientX - drag[0]; y = e.clientY - drag[1]; draw(); });
+        fr.addEventListener("pointerup", () => drag = null);
+        $("#frz", d).oninput = e => { const cx = S0 / 2 - x, cy = S0 / 2 - y, z0 = zoom; zoom = +e.target.value; x = S0 / 2 - cx * zoom / z0; y = S0 / 2 - cy * zoom / z0; draw(); };
+        $("#frok", d).onclick = () => {
+          const k = img.width * base * zoom / img.width, sx = -x / k, sy = -y / k, ss = S0 / k, out = Math.min(900, Math.round(ss));
+          const c = document.createElement("canvas"); c.width = c.height = out;
+          c.getContext("2d").drawImage(img, sx, sy, ss, ss, 0, 0, out, out);
+          c.toBlob(b => { done = true; URL.revokeObjectURL(url); cl(); resolve(b); }, "image/jpeg", 0.9);
+        };
+      });
+      const iv = setInterval(() => { if (!$("#sheet")) { clearInterval(iv); if (!done) resolve(null); } }, 300);
+    };
+    img.src = url;
+  });
 }
 
 async function meActivity(box) {

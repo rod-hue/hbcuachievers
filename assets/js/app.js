@@ -221,11 +221,11 @@ function vHome() {
 </section>
 
 <section class="awards-band">
-  <div class="ph" style="background-image:url(assets/img/chris-stage.jpg);background-position:50% 25%"></div>
+  <div class="ph"><img class="phimg" src="assets/img/chris-stage.jpg" alt="" loading="lazy"></div>
   <div class="tx">
     <span class="kicker">HBCU Achiever Awards</span>
     <h2 class="h2" style="margin-top:18px;color:#fff">Honoring the people <span class="it" style="color:var(--gold-2)">making the impact.</span></h2>
-    <p class="lede" style="color:#ecc9d1;margin-top:22px">Three years of ceremonies in Washington, D.C. The 3rd annual awards on September 17, 2026 honored Congresswoman Frederica S. Wilson, Amaris L. Johnson, Keisha Mulfort, J.D., Dr. Brittany A. Holloman and more.</p>
+    <p class="lede" style="color:#ecc9d1;margin-top:22px">Three years of ceremonies in Washington, D.C. The 3rd annual awards on September 17, 2026 honored Congresswoman Frederica S. Wilson, Amaris L. Johnson, Dr. Brittany A. Holloman, Nathan “World Wide Nate” Fluellen, Hamilton Grant, Keisha Mulfort, J.D., Alan B. Williams and Terrance Woodbury.</p>
     <div class="cat-cloud">${HA.awards.map(a => `<span>${a[0]}</span>`).join("")}</div>
     <div style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn btn-gold" href="#/awards">See the honorees ${I.arrow}</a><a class="btn btn-ghost" href="#/nominate" style="color:#fff">Nominate an achiever</a></div>
   </div>
@@ -243,6 +243,8 @@ function vHome() {
     </div>
   </div>
 </section>
+
+${bookletFeature()}
 
 ${pricingBlock()}
 
@@ -264,7 +266,7 @@ ${pricingBlock()}
 
 function heroCard(p, cls) {
   return `<a class="pcard ${cls}" href="#/p/${p.slug}">
-    <div class="ph" style="background-image:url(${p.photo})"></div>
+    <div class="ph"><img class="phimg" src="${p.photo}" alt="" loading="lazy"></div>
     <div class="bd"><div class="nm">${esc(p.name)} ${seal()}</div><div class="hd">${esc(p.headline)}</div>
     <div class="meta">${badgeLine(p)}${p.school ? `<span class="tag">${esc(p.school)}</span>` : ""}${p.mentor ? `<span class="tag ok">Open to mentor</span>` : ""}</div></div></a>`;
 }
@@ -464,6 +466,7 @@ function vProfile(slug) {
       <button class="btn btn-ghost" data-share="${p.slug}" aria-label="Share profile">${I.share}</button>
     </div>
   </div>
+  ${HA.bookletPageOf(p.slug) ? `<a class="bk-strip" href="#/booklet?page=${HA.bookletPageOf(p.slug)}"><img src="assets/booklet/2026/t${String(HA.bookletPageOf(p.slug)).padStart(2, "0")}.jpg" alt=""><span><b>Their page in the 2026 program</b><em>See ${esc(p.name.replace("Congresswoman ", "").replace(/,.*$/, ""))} as featured in the official HBCU Achiever Awards booklet.</em></span>${I.arrow}</a>` : ""}
   ${p.honoree && !p.claimed ? `<div class="claim"><div><b style="font:500 20px/1.2 var(--f-d)">Is this you, ${esc(p.name.split(" ").slice(p.name.startsWith("Dr.") || p.name.startsWith("Congresswoman") ? 1 : 0)[0])}?</b><div style="color:#ecc9d1;font-size:14px;margin-top:4px">Your honoree page is reserved. Claim it to add your photo, story and Legacy Line.</div></div><a class="btn btn-gold" href="#/join?claim=${p.slug}">Claim this profile</a></div>` : ""}
   <div class="prof-stats">
     ${conns ? `<div><b>${conns}</b><span>Connections</span></div>` : `<div><b>${p.honoree ? p.honoree : "★"}</b><span>${p.honoree ? "Honoree class" : "Founding member"}</span></div>`}
@@ -478,7 +481,7 @@ function vProfile(slug) {
       <div data-pane="0">
         <div class="panel"><h3>About</h3><p>${esc(about)}</p></div>
         <div class="panel"><h3>Featured</h3><div class="feat">
-          ${p.founder ? `<div style="background:url(assets/img/chris-mic.jpg) 50% 20%/cover;position:relative;overflow:hidden"><span class="tag" style="align-self:flex-start;background:rgba(10,8,9,.7)">On stage</span><b style="text-shadow:0 2px 12px #000">Hosting the 3rd Annual HBCU Achiever Awards</b></div>` : ""}
+          ${p.founder ? `<div class="onstage" style="position:relative;overflow:hidden"><img class="phimg" src="assets/img/chris-mic.jpg" alt="" loading="lazy"><span class="tag" style="align-self:flex-start;background:rgba(10,8,9,.7);position:relative;z-index:3">On stage</span><b style="text-shadow:0 2px 12px #000;position:relative;z-index:3">Hosting the 3rd Annual HBCU Achiever Awards</b></div>` : ""}
           ${p.honoree ? `<div style="background:linear-gradient(180deg,rgba(10,8,9,.2),rgba(10,8,9,.9)),url(assets/img/${p.honoree === 2026 ? "presentation" : "stage"}.jpg) 50% 30%/cover"><span class="tag w" style="align-self:flex-start">Award</span><b>${p.honoree} HBCU Achiever Awards honoree</b></div>` : ""}
           <div><span class="mono">Spotlight reel</span><b>${p.real ? "Video interview coming soon" : "Add a 60-second spotlight video"}</b></div>
           ${!p.founder && !p.honoree ? `<div><span class="mono">Article</span><b>Share a feature, interview or press mention</b></div>` : ""}
@@ -547,13 +550,13 @@ function vAwards() {
     <figure class="m2"><img src="assets/img/stage-wide.jpg" alt="Honoree speaking, 2026" loading="lazy"></figure>
     <figure class="m3"><img src="assets/img/crystals.jpg" alt="Crystal awards" loading="lazy"></figure>
     <figure class="m4"><img src="assets/img/crowd-2.jpg" alt="Audience, 2026" loading="lazy"></figure>
-    <figure class="m5"><img src="assets/img/chris-mic.jpg" alt="Christopher Smith hosting" loading="lazy" style="object-position:50% 20%"></figure>
+    <figure class="m5"><img src="assets/img/chris-mic.jpg" alt="Christopher Smith hosting" loading="lazy"></figure>
   </div>
 </div></section>
 <section class="sec" style="padding-top:0"><div class="wrap">
   <div class="sec-head"><div><span class="kicker">Class of 2026 · 3rd Annual</span><h2 class="h2">September 17, 2026</h2></div><button class="btn btn-gold" data-recap>${I.play} Watch the recap</button></div>
   <div class="hon-wall">${h26.map(hon).join("")}</div>
-  <p class="note">Additional 2026 honorees will be added as the class roster is confirmed.</p>
+  <a class="bk-strip" href="#/booklet"><img src="assets/booklet/2026/t01.jpg" alt=""><span><b>Read the 2026 program booklet</b><em>The full program, every honoree’s story and past classes, page by page.</em></span>${I.arrow}</a>
   <div class="sec-head" style="margin-top:100px"><div><span class="kicker">Class of 2025</span><h2 class="h2">Kitchen + Kocktails, Washington, D.C.</h2></div><p class="lede">Thursday, September 25, 2025.</p></div>
   <div class="hon-wall">${h25.map(hon).join("")}</div>
 </div></section>
@@ -717,7 +720,7 @@ function vPartners() {
   return `
 <section class="phead"><div class="wrap"><span class="kicker">Sponsors &amp; partners</span><h1 class="h1">Invest where <span class="it gold-text">excellence lives.</span></h1><p class="lede">Reach a verified national network of HBCU professionals, entrepreneurs and leaders, and stand beside the people they celebrate.</p></div></section>
 <section style="padding-bottom:120px"><div class="wrap">
-  <div class="awards-band" style="border-radius:var(--r-lg);overflow:hidden;min-height:480px;margin-bottom:60px"><div class="ph" style="background-image:url(assets/img/group-brothers.jpg)"></div><div class="tx"><span class="kicker">Presented by</span><h2 class="h2" style="color:#fff;margin-top:16px">Vote Influencers</h2><p class="lede" style="color:#ecc9d1;margin-top:16px">The civic engagement company behind the HBCU Achiever Awards, connecting culture, community and the ballot box.</p><a class="btn btn-gold" href="https://voteinfluencers.com/" target="_blank" rel="noopener" style="margin-top:26px;align-self:flex-start">voteinfluencers.com ↗</a></div></div>
+  <div class="awards-band" style="border-radius:var(--r-lg);overflow:hidden;min-height:480px;margin-bottom:60px"><div class="ph"><img class="phimg" src="assets/img/group-brothers.jpg" alt="" loading="lazy"></div><div class="tx"><span class="kicker">Presented by</span><h2 class="h2" style="color:#fff;margin-top:16px">Vote Influencers</h2><p class="lede" style="color:#ecc9d1;margin-top:16px">The civic engagement company behind the HBCU Achiever Awards, connecting culture, community and the ballot box.</p><a class="btn btn-gold" href="https://voteinfluencers.com/" target="_blank" rel="noopener" style="margin-top:26px;align-self:flex-start">voteinfluencers.com ↗</a></div></div>
   <div class="biz">${tiers.map((t, i) => `<div class="bz rv"><span class="mono" style="color:var(--gold)">Tier 0${i + 1}</span><b style="font:500 26px/1.15 var(--f-d)">${t[0]}</b><p style="color:var(--mute)">${t[1]}</p></div>`).join("")}</div>
   <div class="claim"><div><b style="font:500 22px/1.2 var(--f-d)">Let’s build your partnership.</b><div style="color:#ecc9d1;font-size:14px;margin-top:4px">Partnerships support the platform and events. They never influence awards selection.</div></div><a class="btn btn-gold" href="mailto:${CONTACT}?subject=HBCU%20Achievers%20partnership">Start the conversation</a></div>
 </div></section>`;
@@ -730,7 +733,7 @@ function vAbout() {
 <section class="phead"><div class="wrap"><span class="kicker">About HBCU Achievers</span><h1 class="h1">Celebrating Excellence. Connecting Generations. <span class="it gold-text">Building Legacy.</span></h1><p class="lede">HBCU Achievers is a national professional directory, living digital yearbook, recognition platform and networking community for everyone connected to Historically Black Colleges and Universities. Not only the celebrities and executives: every level of professional achievement.</p></div></section>
 <section class="sec" style="padding-top:20px"><div class="wrap">
   <div class="awards-band" style="border-radius:var(--r-lg);overflow:hidden;min-height:560px">
-    <div class="ph" style="background-image:url(${c.photo});background-position:50% 15%"></div>
+    <div class="ph"><img class="phimg" src="${c.photo}" alt="" loading="lazy"></div>
     <div class="tx"><span class="kicker">Founder</span><h2 class="h2" style="color:#fff;margin-top:16px">${esc(c.name)}</h2><p style="color:var(--gold-2);margin-top:8px;font-weight:600">${esc(c.school)} · ${esc(c.greek)}</p><p class="lede" style="color:#ecc9d1;margin-top:18px">${esc(c.about)}</p><a class="btn btn-gold" href="#/p/${c.slug}" style="margin-top:26px;align-self:flex-start">View Chris’s profile ${I.arrow}</a></div>
   </div>
 </div></section>
@@ -752,6 +755,96 @@ function vAbout() {
 /* ======================================================================
    ROUTER + GLOBAL BEHAVIOR
    ====================================================================== */
+
+/* ---------- 2026 PROGRAM BOOKLET (designed by Morganne Norwood, Leo Operations) ----------
+   Every page is shown whole (object-fit: contain): nothing in the booklet is ever cropped. */
+const BOOK = {
+  dir: "assets/booklet/2026/", n: 16, pdf: "assets/booklet/2026/HBCU-Achiever-Awards-2026-Program.pdf",
+  labels: ["Cover", "Program", "Welcome", "About the Awards", "Frederica S. Wilson", "Amaris L. Johnson", "Brittany A. Holloman, Ph.D.", "Nathan “World Wide Nate” Fluellen", "Hamilton Grant", "Keisha Mulfort, J.D.", "Alan B. Williams", "Terrance Woodbury", "The HBCU Legacy", "About Vote Influencers", "Past Honorees", "Back cover"],
+  honorees: { 5: "frederica-wilson", 6: "amaris-johnson", 7: "brittany-holloman", 8: "nathan-fluellen", 9: "hamilton-grant", 10: "keisha-mulfort", 11: "alan-williams", 12: "terrance-woodbury" }
+};
+const bookPage = n => `${BOOK.dir}p${String(n).padStart(2, "0")}.jpg`, bookThumb = n => `${BOOK.dir}t${String(n).padStart(2, "0")}.jpg`;
+HA.bookletPageOf = slug => +Object.keys(BOOK.honorees).find(k => BOOK.honorees[k] === slug) || 0;
+function bookletFeature() {
+  const hs = Object.values(BOOK.honorees).map(s => bySlug[s]).filter(Boolean);
+  return `
+<section class="sec bk-feature"><div class="wrap bkf">
+  <a class="bkf-cover rv" href="#/booklet" aria-label="Open the 2026 program booklet">
+    <img src="${bookPage(1)}" alt="Cover of the 3rd Annual HBCU Achiever Awards program booklet, September 17, 2026" loading="lazy">
+  </a>
+  <div class="bkf-copy">
+    <span class="kicker">The official program · 3rd Annual</span>
+    <h2 class="h2">Turn the pages of <span class="it gold-text">the 2026 program.</span></h2>
+    <p class="lede">The same booklet guests held in the room on September 17, 2026. Sixteen pages: the program, every Distinguished Honoree and their story, the HBCUs they represent, and the classes of 2024 and 2025.</p>
+    <div class="bkf-faces">${hs.map(p => `<a href="#/booklet?page=${HA.bookletPageOf(p.slug)}" title="${esc(p.name)}">${av(p, 58, true)}</a>`).join("")}</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:30px"><a class="btn btn-gold" href="#/booklet">Read the booklet ${I.arrow}</a><a class="btn btn-ghost" href="#/awards">Meet the honorees</a></div>
+  </div>
+</div></section>`;
+}
+function vBooklet(params) {
+  const hs = Object.entries(BOOK.honorees).map(([pg, s]) => [+pg, bySlug[s]]).filter(x => x[1]);
+  return `
+<section class="phead bk-head"><div class="wrap">
+  <span class="kicker">HBCU Achiever Awards · September 17, 2026</span>
+  <h1 class="h1">The 2026 <span class="it gold-text">program booklet.</span></h1>
+  <p class="lede">Flip through the official program from the 3rd Annual HBCU Achiever Awards in Washington, D.C. Use the arrows, swipe, or jump straight to an honoree.</p>
+</div></section>
+<section class="bk-sec"><div class="wrap">
+  <div class="bk-jump" role="navigation" aria-label="Jump to an honoree">
+    ${hs.map(([pg, p]) => `<button data-go="${pg}">${av(p, 34)}<span>${esc(p.name.replace("Congresswoman ", ""))}</span></button>`).join("")}
+  </div>
+  <div class="bk-stage" id="bkStage" tabindex="0" aria-roledescription="booklet" aria-label="2026 program booklet">
+    <button class="bk-nav prev" id="bkPrev" aria-label="Previous page">‹</button>
+    <div class="bk-spread" id="bkSpread"></div>
+    <button class="bk-nav next" id="bkNext" aria-label="Next page">›</button>
+  </div>
+  <div class="bk-bar">
+    <span id="bkLabel" class="bk-label"></span>
+    <span style="flex:1"></span>
+    <a class="btn btn-ghost btn-sm" id="bkProfile" href="#/awards" hidden>View profile</a>
+    <button class="btn btn-ghost btn-sm" id="bkFull">Full screen</button>
+    <a class="btn btn-ghost btn-sm" href="${BOOK.pdf}" download>Download PDF</a>
+  </div>
+  <div class="bk-thumbs" id="bkThumbs">${Array.from({ length: BOOK.n }, (_, i) => `<button data-go="${i + 1}" aria-label="Page ${i + 1}: ${esc(BOOK.labels[i])}"><img src="${bookThumb(i + 1)}" alt="" loading="lazy"><span>${i + 1}</span></button>`).join("")}</div>
+  <p class="note" style="margin-top:26px">Program booklet designed by Morganne Norwood. Presented by Vote Influencers.</p>
+</div></section>`;
+}
+function bindBooklet(params) {
+  const stage = $("#bkStage"), spread = $("#bkSpread");
+  const wide = () => innerWidth >= 900;
+  // two-page mode pairs pages like the printed booklet: [1], [2,3], [4,5] … [14,15], [16]
+  const pagesFor = n => !wide() || n === 1 || n === BOOK.n ? [n] : n % 2 === 0 ? [n, n + 1].filter(x => x < BOOK.n) : [n - 1, n];
+  let cur = Math.min(BOOK.n, Math.max(1, +params.get("page") || 1)), dir = 0;
+  const show = () => {
+    const ps = pagesFor(cur); cur = ps[0];
+    spread.className = "bk-spread" + (ps.length === 2 ? " two" : "") + (dir ? (dir > 0 ? " turn-next" : " turn-prev") : "");
+    spread.innerHTML = ps.map(n => `<figure class="bk-page"><img src="${bookPage(n)}" alt="Program booklet page ${n}: ${esc(BOOK.labels[n - 1])}"></figure>`).join("");
+    $("#bkLabel").innerHTML = `<b>${ps.length === 2 ? `Pages ${ps[0]}–${ps[1]}` : `Page ${ps[0]}`}</b> of ${BOOK.n} · ${ps.map(n => esc(BOOK.labels[n - 1])).join(" / ")}`;
+    const hon = ps.map(n => BOOK.honorees[n]).filter(Boolean), pb = $("#bkProfile");
+    pb.hidden = !hon.length;
+    if (hon.length) { pb.href = "#/p/" + hon[0]; pb.textContent = hon.length > 1 ? "View honoree profiles" : `View ${bySlug[hon[0]].name.replace("Congresswoman ", "").replace(/,.*$/, "")}’s profile`; }
+    if (hon.length > 1) pb.href = "#/awards";
+    $("#bkPrev").disabled = ps[0] <= 1; $("#bkNext").disabled = ps[ps.length - 1] >= BOOK.n;
+    $$("#bkThumbs button").forEach(b => b.classList.toggle("on", ps.includes(+b.dataset.go)));
+    const tb = $(`#bkThumbs button[data-go="${ps[0]}"]`), tr = $("#bkThumbs");
+    if (tb) tr.scrollTo({ left: tb.offsetLeft - tr.clientWidth / 2 + tb.clientWidth / 2, behavior: "smooth" });
+    history.replaceState(null, "", `#/booklet?page=${ps[0]}`);
+    [ps[ps.length - 1] + 1, ps[ps.length - 1] + 2].filter(n => n <= BOOK.n).forEach(n => { const i = new Image(); i.src = bookPage(n); });
+  };
+  const go = (n, d) => { dir = d ?? Math.sign(n - cur); cur = Math.min(BOOK.n, Math.max(1, n)); show(); };
+  const step = d => { const ps = pagesFor(cur); go(d > 0 ? ps[ps.length - 1] + 1 : pagesFor(Math.max(1, ps[0] - 1))[0], d); };
+  $("#bkPrev").onclick = () => step(-1); $("#bkNext").onclick = () => step(1);
+  $$("[data-go]").forEach(b => b.onclick = () => { go(+b.dataset.go); if (b.closest(".bk-jump")) stage.scrollIntoView({ block: "center", behavior: "smooth" }); });
+  const key = e => { if (e.target.closest?.("input,textarea,select")) return; if (e.key === "ArrowRight") step(1); if (e.key === "ArrowLeft") step(-1); };
+  document.addEventListener("keydown", key);
+  let sx = null; stage.addEventListener("touchstart", e => sx = e.touches[0].clientX, { passive: true });
+  stage.addEventListener("touchend", e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 45) step(dx < 0 ? 1 : -1); sx = null; });
+  $("#bkFull").onclick = () => document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen?.();
+  let lastWide = wide(); const rs = () => { if (wide() !== lastWide) { lastWide = wide(); dir = 0; show(); } };
+  addEventListener("resize", rs);
+  cleanup.push(() => { document.removeEventListener("keydown", key); removeEventListener("resize", rs); });
+  show();
+}
 let cleanup = [];
 function route() {
   cleanup.forEach(f => f && f()); cleanup = [];
@@ -762,14 +855,15 @@ function route() {
   const views = {
     "": () => [vHome(), bindHome], "whos-who": () => [vWhosWho(params), bindWhosWho], p: () => [vProfile(parts[1]), () => bindProfile(parts[1])],
     awards: () => [vAwards()], businesses: () => [vBusinesses(), bindBiz], events: () => [vEvents()], schools: () => [vSchools(), bindSchools],
-    join: () => [vJoin(params), bindJoin], nominate: () => [vNominate(), bindNominate], partners: () => [vPartners()], about: () => [vAbout()]
+    join: () => [vJoin(params), bindJoin], nominate: () => [vNominate(), bindNominate], partners: () => [vPartners()], about: () => [vAbout()],
+    booklet: () => [vBooklet(params), () => bindBooklet(params)]
   };
   const ext = HA.ext && HA.ext[r];
   const [html, bind] = ext ? ext(parts, params) : (views[r] || views[""])();
   app.innerHTML = html; app.classList.remove("page-enter"); void app.offsetWidth; app.classList.add("page-enter");
   window.scrollTo({ top: 0, behavior: "instant" });
   $$(".links a").forEach(a => a.classList.toggle("on", a.dataset.r === r));
-  const titles = { me: "My Profile", desk: "Talent Desk", login: "Sign in", "whos-who": "Who's Who", awards: "Achiever Awards", businesses: "Business Directory", events: "Events", schools: "HBCU Schools", join: "Join", nominate: "Nominate", partners: "Partners", about: "About", p: bySlug[parts[1]]?.name };
+  const titles = { me: "My Profile", desk: "Talent Desk", login: "Sign in", "whos-who": "Who's Who", awards: "Achiever Awards", businesses: "Business Directory", events: "Events", schools: "HBCU Schools", join: "Join", nominate: "Nominate", partners: "Partners", about: "About", booklet: "2026 Program Booklet", p: bySlug[parts[1]]?.name };
   document.title = (titles[r] ? titles[r] + " · " : "") + "HBCU Achievers";
   bind && bind();
   reveal();
