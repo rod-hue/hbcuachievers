@@ -54,6 +54,20 @@ async function loadMe() {
       sb.from("user_roles").select("role").eq("user_id", S.user.id)
     ]);
     S.me = me; S.roles = (roles || []).map(r => r.role);
+    const meta = S.user.user_metadata || {};
+    if (me && meta.pending_join && meta.pending_join.upd) {
+      const pj = meta.pending_join, upd = Object.assign({}, pj.upd);
+      if (me.status !== "draft") delete upd.status;
+      const { error } = await sb.from("profiles").update(upd).eq("id", me.id);
+      if (!error) {
+        if (pj.claim) sb.from("nominations").insert({ nominee: upd.full_name || "", award: "Claim request", nominee_role: pj.claim, why: `Claim request for /p/${pj.claim} from ${S.user.email}`, nominator_name: upd.full_name || "", nominator_email: S.user.email });
+        await sb.auth.updateUser({ data: { pending_join: null } });
+        const { data: fresh } = await sb.from("profiles").select("*").eq("id", me.id).maybeSingle(); S.me = fresh || me;
+        setTimeout(() => { U().toast("Email confirmed. Your page is in review."); if (location.hash !== "#/me") location.hash = "#/me"; }, 400);
+      }
+    } else if (me && !me.full_name && meta.full_name) {
+      await sb.from("profiles").update({ full_name: meta.full_name }).eq("id", me.id); S.me = Object.assign({}, me, { full_name: meta.full_name });
+    }
   }
   S.staff = S.roles.length > 0; S.admin = S.roles.includes("admin");
   paintNav();
@@ -125,7 +139,7 @@ function vLogin() {
       try {
         if (mode === "in") { const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error; }
         else if (mode === "up") {
-          const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } }); if (error) throw error;
+          const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname, data: f.name.value ? { full_name: f.name.value.trim() } : {} } }); if (error) throw error;
           if (!data.session) { $("#lmsg").textContent = "Almost there. Confirm your email from the message we just sent, then sign in."; btn.disabled = false; return; }
           if (f.name.value) { await loadMe(); await sb.from("profiles").update({ full_name: f.name.value.trim() }).eq("id", S.me.id); }
         } else { const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } }); if (error) throw error; $("#lmsg").textContent = "Link sent. Open it on this device to sign in."; btn.disabled = false; return; }
@@ -575,11 +589,14 @@ HA.act = {
     if (!S.user && !pw) { form.querySelector('[data-step="2"] .fgrid2').insertAdjacentHTML("beforeend", `<label class="fl full">Create a password<input class="field" type="password" name="password" minlength="8" required autocomplete="new-password" placeholder="At least 8 characters"><small class="note">You’ll use this to sign in and keep building your page.</small></label>`); form.password.focus(); return; }
     btn.disabled = true; S.joining = true;
     try {
-      if (!S.user) { const { data, error } = await sb.auth.signUp({ email: d.email, password: form.password.value }); if (error) throw error;
-        if (!data.session) { form.innerHTML = `<div class="ok-box"><h3 class="h3">Check your email to confirm.</h3><p class="note">Then sign in to finish your page.</p></div>`; return; } }
-      await loadMe(); const claim = new URLSearchParams(location.hash.split("?")[1] || "").get("claim");
+      const claim = new URLSearchParams(location.hash.split("?")[1] || "").get("claim");
       const upd = { full_name: d.name, school: d.school, affiliation: d.aff, class_year: d.cls, organization: d.greek, headline: d.headline, category: d.cat, career_level: d.level, city: d.city, state: (d.st || "").toUpperCase(), business: d.business, website: d.url, about: d.bio, mentor: !!d.mentor, show_email: !!d.showEmail, status: "submitted" };
       if (claim) upd.editor_note = ""; Object.keys(upd).forEach(k => upd[k] === undefined && delete upd[k]);
+      if (!S.user) {
+        // the answers ride along in the account's metadata, so nothing is lost while they confirm their email
+        const { data, error } = await sb.auth.signUp({ email: d.email, password: form.password.value, options: { emailRedirectTo: location.origin + location.pathname, data: { full_name: d.name, pending_join: { upd, claim: claim || "" } } } }); if (error) throw error;
+        if (!data.session) { S.joining = false; form.innerHTML = `<div class="ok-box"><h3 class="h3">Check your email to confirm.</h3><p class="note">We sent a link to <b>${esc(d.email)}</b>. Open it and your page goes straight to review with everything you filled in here.</p></div>`; return; } }
+      await loadMe();
       const { error } = await sb.from("profiles").update(upd).eq("id", S.me.id); if (error) throw error;
       if (claim) sb.from("nominations").insert({ nominee: d.name, award: "Claim request", nominee_role: claim, why: `Claim request for /p/${claim} from ${d.email}`, nominator_name: d.name, nominator_email: d.email });
       await loadMe(); S.joining = false; U().toast("Welcome to HBCU Achievers. Your page is in review."); if (location.hash === "#/me") U().route(); else location.hash = "#/me";
