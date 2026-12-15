@@ -3,7 +3,7 @@ const vm = require('vm'), fs = require('fs'); const ctx = { window: {} }; ctx.wi
 const q = v => v == null || v === '' ? "''" : "'" + String(v).replace(/'/g, "''") + "'";
 let out = ['-- seed: founder, team and award honorees (published)'];
 for (const p of HA.people.filter(p => p.real)) {
-  const photo = p.photo ? 'https://rod-hue.github.io/hbcuachievers/' + p.photo : '';
+  const photo = p.photo ? 'https://hbcuachievers.com/' + p.photo : '';
   out.push(`insert into public.profiles (slug, full_name, headline, about, school, affiliation, class_year, organization, category, career_level, city, state, business, website, photo_url, mentor, status, verified, is_honoree, honoree_year, membership_status, published_at)
 values (${q(p.slug)}, ${q(p.name)}, ${q(p.headline)}, ${q(p.about || '')}, ${q(p.school)}, ${q(p.affiliation || (p.honoree ? 'Honoree' : ''))}, ${q(p.cls || '')}, ${q(p.greek || '')}, ${q(p.cat)}, ${q(p.level)}, ${q(p.city)}, ${q(p.st)}, ${q(p.business || '')}, ${q(p.businessUrl || '')}, ${q(photo)}, ${p.mentor ? 'true' : 'false'}, 'published', true, ${p.honoree ? 'true' : 'false'}, ${p.honoree || 'null'}, 'comped', now())
 on conflict (slug) do nothing;`);

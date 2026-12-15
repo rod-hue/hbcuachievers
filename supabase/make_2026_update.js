@@ -5,7 +5,7 @@ const vm = require('vm'), fs = require('fs'); const ctx = { window: {} }; ctx.wi
 const q = v => v == null || v === '' ? "''" : "'" + String(v).replace(/'/g, "''") + "'";
 const out = ['-- 2026 honoree class, from the official program booklet', 'begin;'];
 for (const p of HA.people.filter(p => p.real && p.honoree === 2026)) {
-  const photo = p.photo ? 'https://rod-hue.github.io/hbcuachievers/' + p.photo : '';
+  const photo = p.photo ? 'https://hbcuachievers.com/' + p.photo : '';
   out.push(`insert into public.profiles (slug, full_name, headline, about, school, affiliation, organization, category, career_level, city, state, photo_url, status, verified, is_honoree, honoree_year, membership_status, published_at)
 values (${q(p.slug)}, ${q(p.name)}, ${q(p.headline)}, ${q(p.about || '')}, ${q(p.school)}, ${q(p.affiliation || 'Honoree')}, ${q(p.greek || '')}, ${q(p.cat)}, ${q(p.level)}, ${q(p.city)}, ${q(p.st)}, ${q(photo)}, 'published', true, true, 2026, 'comped', now())
 on conflict (slug) do update set full_name = excluded.full_name, headline = excluded.headline, about = excluded.about, school = excluded.school, affiliation = excluded.affiliation, organization = excluded.organization, category = excluded.category, career_level = excluded.career_level, city = excluded.city, state = excluded.state, photo_url = excluded.photo_url
