@@ -21,8 +21,10 @@ const theme = p => THEMES[p.cardTheme] || THEMES.crimson;
 const themeVars = p => { const t = theme(p); return `--a:${t.a};--b:${t.b};--foil:${t.foil}`; };
 
 /* ---------- small helpers ---------- */
-const pageUrl = slug => location.origin + location.pathname + "#/p/" + slug;
-const cardUrl = slug => location.origin + location.pathname + "#/card/" + slug;
+/* clean share links: /p/<slug>/ carries that person's link preview, then opens #/p/<slug> */
+const SITE = "https://hbcuachievers.com";
+const pageUrl = slug => SITE + "/p/" + slug + "/";
+const cardUrl = slug => SITE + "/card/" + slug + "/";
 const no = p => "No. " + String(p.memberNo || 0).padStart(4, "0");
 const stamp = p => p.honoree ? [String(p.honoree), "Honoree"] : p.founder ? ["Est.", "Founder"] : p.real ? ["HBCU", "Verified"] : ["HBCU", "Member"];
 const schoolLine = p => [p.school, p.cls ? "Class of " + p.cls : ""].filter(Boolean).join(" · ");
@@ -476,5 +478,5 @@ function editor({ sb, me, uid, root, dirty, legacyCount, media: m0, features: f0
   };
 }
 
-HA.A = { photosFor, renderPNG, cardHTML, bindCards, galleryHTML, photosPane, featHTML, linksHTML, lightbox, downloadCard, editor, THEMES, ytId };
+HA.A = { pageUrl, cardUrl, photosFor, renderPNG, cardHTML, bindCards, galleryHTML, photosPane, featHTML, linksHTML, lightbox, downloadCard, editor, THEMES, ytId };
 })();

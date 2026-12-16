@@ -914,7 +914,7 @@ document.addEventListener("click", e => {
   if (e.target.closest("[data-gate]")) { e.preventDefault(); toast("Members-only. Claim your profile to post, message and mentor."); return; }
   if (e.target.closest("[data-notify]")) { toast("You’ll be first to know when dates drop."); return; }
   const sh = e.target.closest("[data-share]");
-  if (sh) { const url = location.href.split("#")[0] + "#/p/" + sh.dataset.share; (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast("Profile link copied."), () => toast(url)); return; }
+  if (sh) { const url = HA.A ? HA.A.pageUrl(sh.dataset.share) : location.href.split("#")[0] + "#/p/" + sh.dataset.share; (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast("Profile link copied."), () => toast(url)); return; }
   if (e.target.closest("[data-recap]")) { openRecap(); return; }
   if (e.target.id === "vmodal") closeRecap();
   if (e.target.closest(".drawer a")) closeDrawer();

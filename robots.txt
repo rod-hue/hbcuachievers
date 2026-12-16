@@ -1,2 +1,17 @@
+# Search engines stay out until launch. Link-preview bots may read pages so shared links show the person's card.
+User-agent: facebookexternalhit
+User-agent: Facebot
+User-agent: meta-externalagent
+User-agent: Twitterbot
+User-agent: LinkedInBot
+User-agent: Slackbot
+User-agent: Slackbot-LinkExpanding
+User-agent: WhatsApp
+User-agent: TelegramBot
+User-agent: Discordbot
+User-agent: Pinterestbot
+User-agent: redditbot
+Allow: /
+
 User-agent: *
 Disallow: /
