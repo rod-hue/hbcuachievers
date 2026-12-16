@@ -778,3 +778,5 @@ aside .bz,.panel .bz{border:0;padding:0;background:none}
   .bk-spread{width:100%}
   .bk-strip{padding:12px 16px 12px 12px;gap:14px}.bk-strip b{font-size:17px}
 }
+
+.about-p p+p{margin-top:14px}

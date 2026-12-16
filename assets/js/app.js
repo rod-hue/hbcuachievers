@@ -479,7 +479,7 @@ function vProfile(slug) {
   <div class="prof-grid">
     <div>
       <div data-pane="0">
-        <div class="panel"><h3>About</h3><p>${esc(about)}</p></div>
+        <div class="panel about-p"><h3>About</h3>${about.split(/\n\s*\n/).map(t => `<p>${esc(t.trim())}</p>`).join("")}</div>
         <div class="panel"><h3>Featured</h3><div class="feat">
           ${p.founder ? `<div class="onstage" style="position:relative;overflow:hidden"><img class="phimg" src="assets/img/chris-mic.jpg" alt="" loading="lazy"><span class="tag" style="align-self:flex-start;background:rgba(10,8,9,.7);position:relative;z-index:3">On stage</span><b style="text-shadow:0 2px 12px #000;position:relative;z-index:3">Hosting the 3rd Annual HBCU Achiever Awards</b></div>` : ""}
           ${p.honoree ? `<div style="background:linear-gradient(180deg,rgba(10,8,9,.2),rgba(10,8,9,.9)),url(assets/img/${p.honoree === 2026 ? "presentation" : "stage"}.jpg) 50% 30%/cover"><span class="tag w" style="align-self:flex-start">Award</span><b>${p.honoree} HBCU Achiever Awards honoree</b></div>` : ""}
