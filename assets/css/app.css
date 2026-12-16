@@ -938,5 +938,5 @@ a.fc:hover,button.fc:hover{transform:translateY(-3px);border-color:var(--line-2)
 .ed-f-fields{display:grid;gap:8px}.ed-f-row{display:flex;gap:8px}.ed-f .field{height:38px;font-size:13px}.ed-f textarea.field{height:auto}
 .ed-f .ed-m-ctl{flex-direction:column}.ed-f .ed-m-ctl button{flex:none}
 .ed-empty{padding:22px;border:1px dashed var(--line-2);border-radius:14px;color:var(--mute);font-size:14px;text-align:center;grid-column:1/-1}
-@media (max-width:760px){.ed-card-grid{grid-template-columns:1fr}.ed-card-grid #edCard{max-width:260px;margin:0 auto}.ed-f{grid-template-columns:1fr}.ed-f .ed-m-ctl{flex-direction:row}.ed-f-row{flex-wrap:wrap}.ms{columns:2 140px}}
+@media (max-width:760px){.ed-card-grid{grid-template-columns:1fr}.ed-card-grid #edCard{max-width:260px;margin:0 auto}.ed-f{grid-template-columns:1fr}.ed-f .ed-m-ctl{flex-direction:row}.ed-f-row{flex-wrap:wrap}.ms{columns:2 120px;column-gap:8px}.ms-i{margin-bottom:8px}.ms-i figcaption{padding:8px 9px 9px;font-size:12px}.fcs{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.ac3d .ac-flip,.ac-holo,.ac-stamp svg{animation:none!important}}

@@ -149,7 +149,7 @@ async function drawCard(ctx, p, X, Y, W, H, photo) {
   // top line
   ctx.fillStyle = t.foil; ctx.textBaseline = "middle";
   ctx.font = `600 ${27 * k}px "IBM Plex Mono", monospace`; ctx.letterSpacing = `${6 * k}px`;
-  ctx.fillText("HBCU ACHIEVERS", X + 86 * k, Y + 96 * k);
+  ctx.fillText("HBCU ACHIEVERS", X + 98 * k, Y + 96 * k);
   ctx.textAlign = "right"; ctx.fillText(no(p).toUpperCase(), X + W - 76 * k, Y + 96 * k); ctx.textAlign = "left";
   ctx.beginPath(); ctx.arc(X + 70 * k, Y + 96 * k, 9 * k, 0, 7); ctx.fill();
   // stamp
@@ -198,10 +198,10 @@ async function renderPNG(p, fmt = "card") {
     ctx.fillStyle = t.foil; ctx.textAlign = "center"; ctx.font = '600 30px "IBM Plex Mono", monospace'; ctx.letterSpacing = "9px"; ctx.fillText("HBCU ACHIEVERS", 540, 190);
     ctx.font = 'italic 400 44px Fraunces, Georgia, serif'; ctx.letterSpacing = "0px"; ctx.fillStyle = "#f4ecdd"; ctx.fillText("The living yearbook of the HBCU family", 540, 260);
     ctx.textAlign = "left";
-    ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 80; ctx.shadowOffsetY = 40; ctx.fillStyle = "#000"; rrect(ctx, 130, 350, 820, 1148, 46); ctx.fill(); ctx.shadowColor = "transparent";
-    await drawCard(ctx, p, 130, 350, 820, 1148, photo);
-    ctx.textAlign = "center"; ctx.fillStyle = t.foil; ctx.font = '600 30px "IBM Plex Mono", monospace'; ctx.letterSpacing = "6px"; ctx.fillText("SCAN THE CODE OR VISIT", 540, 1640);
-    ctx.fillStyle = "#fff"; ctx.font = '500 58px Fraunces, Georgia, serif'; ctx.letterSpacing = "0px"; ctx.fillText("hbcuachievers.com", 540, 1720); ctx.textAlign = "left";
+    ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 80; ctx.shadowOffsetY = 40; ctx.fillStyle = "#000"; rrect(ctx, 100, 330, 880, 1232, 50); ctx.fill(); ctx.shadowColor = "transparent";
+    await drawCard(ctx, p, 100, 330, 880, 1232, photo);
+    ctx.textAlign = "center"; ctx.fillStyle = t.foil; ctx.font = '600 30px "IBM Plex Mono", monospace'; ctx.letterSpacing = "6px"; ctx.fillText("SCAN THE CODE OR VISIT", 540, 1690);
+    ctx.fillStyle = "#fff"; ctx.font = '500 58px Fraunces, Georgia, serif'; ctx.letterSpacing = "0px"; ctx.fillText("hbcuachievers.com", 540, 1772); ctx.textAlign = "left";
   } else { cv.width = 1000; cv.height = 1400; await drawCard(ctx, p, 0, 0, 1000, 1400, photo); }
   return new Promise(r => cv.toBlob(r, "image/png"));
 }
@@ -228,6 +228,21 @@ function photosPane(p) {
   return `<div class="panel"><div class="row-between"><h3>Photo story <span class="mono">${(p.media || []).length} photos</span></h3></div>
     ${years.length > 1 ? `<div class="yr-chips" data-years="${esc(p.slug)}"><button class="on" data-yr="">All years</button>${years.map(y => `<button data-yr="${esc(y)}">${esc(y)}</button>`).join("")}</div>` : ""}
     <div id="msAll">${galleryHTML(p)}</div></div>`;
+}
+
+/* photos for one Legacy Line milestone: same year; when several milestones share a year,
+   only photos whose caption names that milestone (e.g. "Abrams" vs "Gillum") */
+const STOP = new Set("for the and of at in on with from president governor congress university college lieutenant campaign senate house state states national with that this from were into over year years where would their primary general election elections democratic democrats republican historic win won".split(" "));
+const yearOf = l => l[3] || (/^\d{4}$/.test(l[0]) ? l[0] : "");
+function photosFor(p, l, legacy) {
+  const y = yearOf(l);
+  if (!y) { const tw = (l[1] || "").toLowerCase().split(/[^a-z]+/).filter(w => w.length > 3 && !STOP.has(w));
+    return tw.length ? (p.media || []).map((m, i) => [m, i]).filter(([m]) => tw.every(w => (m.caption || "").toLowerCase().includes(w))).slice(0, 4) : []; }
+  const pool = (p.media || []).map((m, i) => [m, i]).filter(([m]) => m.year === y);
+  const shared = legacy.filter(x => yearOf(x) === y).length > 1;
+  if (!shared) return pool.slice(0, 4);
+  const words = ((l[1] || "") + " " + (l[2] || "")).toLowerCase().split(/[^a-z]+/).filter(w => w.length > 3 && !STOP.has(w));
+  return pool.filter(([m]) => words.some(w => (m.caption || "").toLowerCase().includes(w))).slice(0, 4);
 }
 
 /* ---------- FEATURED ---------- */
@@ -276,7 +291,7 @@ function lightbox(items, start = 0) {
 document.addEventListener("click", e => {
   const f = e.target.closest("[data-lb]");
   if (f) { const set = f.closest("[data-lbset]"); const p = set && U().bySlug[set.dataset.lbset]; if (!p) return;
-    const vis = $$("[data-lb]", set).filter(x => !x.hidden).map(x => +x.dataset.lb);
+    const figs = $$("[data-lb]", set), vis = figs.some(x => x.hidden) ? figs.filter(x => !x.hidden).map(x => +x.dataset.lb) : p.media.map((m, n) => n);
     lightbox(vis.map(n => ({ src: p.media[n].url, cap: p.media[n].caption, year: p.media[n].year })), vis.indexOf(+f.dataset.lb)); return; }
   const pl = e.target.closest("[data-play]"); if (pl) { e.preventDefault(); lightbox([{ embed: pl.dataset.play }]); return; }
   const y = e.target.closest("[data-yr]");
@@ -461,5 +476,5 @@ function editor({ sb, me, uid, root, dirty, legacyCount, media: m0, features: f0
   };
 }
 
-HA.A = { cardHTML, bindCards, galleryHTML, photosPane, featHTML, linksHTML, lightbox, downloadCard, editor, THEMES, ytId };
+HA.A = { photosFor, renderPNG, cardHTML, bindCards, galleryHTML, photosPane, featHTML, linksHTML, lightbox, downloadCard, editor, THEMES, ytId };
 })();

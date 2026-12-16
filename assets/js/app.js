@@ -493,7 +493,7 @@ function vProfile(slug) {
         </div></div>
         ${skills.length ? `<div class="panel"><h3>Endorsed for <span class="mono">Tap to endorse</span></h3><div class="skills">${skills.map(s => `<span class="skill">${esc(s[0])}<button data-endorse>${s[1] ? "+" + s[1] : "+"}</button></span>`).join("")}</div></div>` : ""}
       </div>
-      <div data-pane="1" hidden><div class="panel"><h3>Legacy Line</h3><div class="timeline" data-lbset="${p.slug}">${legacy.map(l => { const y = l[3] || (/^\d{4}$/.test(l[0]) ? l[0] : ""); const ph = y ? (p.media || []).map((m, i) => [m, i]).filter(([m]) => m.year === y).slice(0, 4) : [];
+      <div data-pane="1" hidden><div class="panel"><h3>Legacy Line</h3><div class="timeline" data-lbset="${p.slug}">${legacy.map(l => { const ph = HA.A ? HA.A.photosFor(p, l, legacy) : [];
         return `<div class="tl"><span class="k">${esc(l[0])}</span><b>${esc(l[1])}</b><p>${esc(l[2])}</p>${ph.length ? `<div class="tl-ph">${ph.map(([m, i]) => `<button data-lb="${i}" aria-label="${esc(m.caption || "Photo")}"><img src="${esc(m.url)}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}</div>`; }).join("")}</div></div></div>
       <div data-pane="4" hidden>${HA.A && (p.media || []).length ? HA.A.photosPane(p) : ""}</div>
       <div data-pane="5" hidden>${HA.A && (p.features || []).length ? `<div class="panel"><h3>Featured <span class="mono">${p.features.length} items</span></h3>${HA.A.featHTML(p)}</div>` : ""}</div>

@@ -565,7 +565,7 @@ async function dLog(box) { const { data } = await sb.from("audit_log").select("*
 /* ======================================================================
    Routes + public-page actions
    ====================================================================== */
-HA.ext = { login: () => S.user ? (location.hash = S.staff ? "#/desk" : "#/me", ["", () => {}]) : vLogin(), me: need("#/me", vMe), desk: need("#/desk", vDesk) };
+HA.ext = Object.assign(HA.ext || {}, { login: () => S.user ? (location.hash = S.staff ? "#/desk" : "#/me", ["", () => {}]) : vLogin(), me: need("#/me", vMe), desk: need("#/desk", vDesk) });
 
 const requireMember = (what) => { if (S.user) return true; sessionStorage.setItem("ha-after", location.hash); U().toast(`Sign in to ${what}`); setTimeout(() => location.hash = "#/login", 700); return false; };
 const request = async (slug, kind, btn, message = "") => {
