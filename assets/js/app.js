@@ -125,7 +125,7 @@ function vHome() {
       <h1 class="h1 rv">Our Excellence.<br>Our Stories.<br><span class="it gold-text">Our Legacy.</span></h1>
       <p class="lede rv">A national professional network, living digital yearbook and recognition platform for everyone connected to a Historically Black College or University. Find them. Follow them. Become one of them.</p>
       <form class="search rv" id="heroSearch" role="search">
-        ${I.search}<input name="q" placeholder="Try “attorneys in Charlotte” or “Howard University”" aria-label="Search achievers">
+        ${I.search}<input name="q" placeholder="Try “Howard grads in DC who mentor” or “FAMU ’98”" aria-label="Search achievers">
         <button class="btn btn-gold btn-sm" type="submit">Search</button>
       </form>
       <div class="chips rv">
@@ -362,7 +362,7 @@ function pricingBlock() {
 /* ---------- WHO'S WHO ---------- */
 const F = { q: "", school: "", city: "", cat: "", level: "", decade: "", mentor: false, biz: false, honoree: false, view: "grid" };
 function vWhosWho(params) {
-  Object.assign(F, { q: params.get("q") || "", cat: params.get("cat") || "", school: params.get("school") || "", mentor: params.get("mentor") === "1", honoree: params.get("honoree") === "1", city: params.get("city") || "" });
+  Object.assign(F, { ask: params.get("ask") === "1", q: params.get("q") || "", cat: params.get("cat") || "", school: params.get("school") || "", mentor: params.get("mentor") === "1", honoree: params.get("honoree") === "1", city: params.get("city") || "" });
   const cities = [...new Set(P.map(loc).filter(Boolean))].sort();
   const schools = [...new Set(P.map(p => p.school).filter(Boolean))].sort();
   const opt = (arr, sel, all) => `<option value="">${all}</option>` + arr.map(v => `<option ${v === sel ? "selected" : ""}>${esc(v)}</option>`).join("");
@@ -387,21 +387,107 @@ function vWhosWho(params) {
   </aside>
   <div>
     <div class="dir-top">
-      <form class="search" id="dirSearch" onsubmit="return false">${I.search}<input id="fQ" value="${esc(F.q)}" placeholder="Search name, title, school, city…"></form>
+      <form class="search" id="dirSearch">${I.search}<input id="fQ" value="${esc(F.q)}" placeholder="Search or ask: “FAMU grads in Atlanta who mentor”" enterkeyhint="search" autocomplete="off">${HA.askOff ? "" : `<button class="btn btn-gold btn-sm ask-btn" type="submit" title="Ask the Yearbook (AI)">${SPARK}<span>Ask</span></button>`}</form>
       <div class="view-tg"><button data-view="grid" class="on">Cards</button><button data-view="list">List</button></div>
     </div>
+    <div id="askBox" class="ask-box"></div>
     <div class="count" id="count" style="margin-bottom:18px"></div>
     <div id="results"></div>
   </div>
 </div></section>`;
 }
 const SYN = { attorney: ["attorney", "law", "legal", "esq"], lawyer: ["attorney", "law", "legal", "esq"], doctor: ["dr.", "medicine", "health", "physician"], nurse: ["nurse", "rn", "health"], engineer: ["engineer", "technology"], teacher: ["education", "teacher", "principal"], pastor: ["pastor", "ministry", "faith", "rev"], entrepreneur: ["founder", "owner", "entrepreneur", "business"], owner: ["owner", "founder", "business"], dc: ["washington", "dc"] };
+const SPARK = `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" opacity=".7"/></svg>`;
+/* ---------- SMART SEARCH (instant, in the browser) ---------- */
+const STATES = { alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR", california: "CA", colorado: "CO", connecticut: "CT", delaware: "DE", florida: "FL", georgia: "GA", hawaii: "HI", idaho: "ID", illinois: "IL", indiana: "IN", iowa: "IA", kansas: "KS", kentucky: "KY", louisiana: "LA", maine: "ME", maryland: "MD", massachusetts: "MA", michigan: "MI", minnesota: "MN", mississippi: "MS", missouri: "MO", montana: "MT", nebraska: "NE", nevada: "NV", "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY", "north carolina": "NC", "north dakota": "ND", ohio: "OH", oklahoma: "OK", oregon: "OR", pennsylvania: "PA", "rhode island": "RI", "south carolina": "SC", "south dakota": "SD", tennessee: "TN", texas: "TX", utah: "UT", vermont: "VT", virginia: "VA", washington: "WA", "west virginia": "WV", wisconsin: "WI", wyoming: "WY" };
+const SCH_ALIAS = { famu: "Florida A&M", "a&t": "North Carolina A&T", ncat: "North Carolina A&T", aggies: "North Carolina A&T", tsu: "Tennessee State", jsu: "Jackson State", nccu: "North Carolina Central", pvamu: "Prairie View", "prairie view": "Prairie View", wssu: "Winston-Salem", aamu: "Alabama A&M", uapb: "Arkansas at Pine Bluff", udc: "District of Columbia", mecca: "Howard", "the mecca": "Howard", smc: "Spelman", jcsu: "Johnson C. Smith", vsu: "Virginia State", nsu: "Norfolk State", ecsu: "Elizabeth City", bcu: "Bethune-Cookman", "bethune cookman": "Bethune-Cookman" };
+const STOP = new Set("a an and are as at by can do find for from get grad grads graduate graduates alumni alum alumnus who whom with in is it i im i'm me my near of on or people person show some someone somebody that the their them there to went who's work works working worked achiever achievers hbcu looking need want which into".split(" "));
+const FLAG = { mentor: /\bmentor(s|ing|ship)?\b/, honoree: /\b(honoree|honorees|honored|award(s|ed)?|winner|winners)\b/, biz: /\b(business owner|owns? a business|founder|founders|entrepreneur|entrepreneurs|ceo|own(s|er|ers)? (a|their) )/ };
+const schoolKeys = () => HA._sk || (HA._sk = HA.schools.flatMap(s => {
+  const n = s.name.toLowerCase(), short = n.replace(/ (university|college|state university)$/, "").replace(/^university of the /, "");
+  return [[n, s], ...(short !== n && short.length > 4 ? [[short, s]] : [])];
+}).concat(Object.entries(SCH_ALIAS).map(([k, v]) => [k, HA.schools.find(s => s.name.includes(v))]).filter(x => x[1])).sort((a, b) => b[0].length - a[0].length));
+const hasWord = (txt, w) => new RegExp(`(^|[^a-z0-9&])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9&])`).test(txt);
+function smartParse(raw) {
+  let t = " " + raw.toLowerCase().replace(/[’']/g, "'").replace(/[?!,]/g, " ") + " ";
+  const f = { schools: [], years: [], decade: "", st: "", city: "", flags: {} };
+  for (const [k, s] of schoolKeys()) if (hasWord(t, k)) { if (!f.schools.includes(s)) f.schools.push(s); t = t.replace(k, " "); }
+  t = t.replace(/\b(class of |c\/o |')?(19[4-9]\d|20[0-3]\d)\b/g, (m, a, y) => (f.years.push(+y), " "));
+  t = t.replace(/(class of |\s)'(\d\d)\b/g, (m, a, y) => (f.years.push(+y > 40 ? 1900 + +y : 2000 + +y), " "));
+  t = t.replace(/\b(19|')?([4-9]0|[0-2]0)'?s\b/g, (m, c, d) => (f.decade = (+d >= 40 ? "19" : "20") + d, " "));
+  for (const [k, re] of Object.entries(FLAG)) if (re.test(t)) { f.flags[k] = 1; t = t.replace(re, " "); }
+  for (const [n, ab] of Object.entries(STATES).sort((a, b) => b[0].length - a[0].length)) if (hasWord(t, n) && !(n === "washington" && /washington,? ?d\.?c/.test(t))) { f.st = ab; t = t.replace(n, " "); break; }
+  if (/\b(d\.?c\.?|dmv|washington,? ?d\.?c\.?)\b/.test(t)) { f.city = "washington"; t = t.replace(/\b(washington,? ?d\.?c\.?|d\.?c\.?|dmv)\b/, " "); }
+  if (!f.city) { const cities = [...new Set(P.map(p => (p.city || "").toLowerCase()).filter(c => c.length > 3))].sort((a, b) => b.length - a.length); const c = cities.find(c => hasWord(t, c)); if (c) { f.city = c; t = t.replace(c, " "); } }
+  if (!f.st) { const m = t.match(/\b([a-z]{2})\b/g)?.find(x => Object.values(STATES).includes(x.toUpperCase()) && !["in", "me", "or", "hi", "ok", "oh", "pa", "la", "co", "de", "id", "ma", "mo", "al", "ne"].includes(x)); if (m) { f.st = m.toUpperCase(); t = t.replace(m, " "); } }
+  f.words = t.split(/\s+/).filter(w => w.length > 1 && !STOP.has(w)).map(w => w.replace(/'s$/, "").replace(/(?<=[a-z]{3})s$/, ""));
+  return f;
+}
+const facets = f => f.schools.length + (f.years.length ? 1 : 0) + (f.decade ? 1 : 0) + (f.st ? 1 : 0) + (f.city ? 1 : 0) + Object.keys(f.flags).length;
+function smartScore(p, f, soft) {
+  const name = p.name.toLowerCase(), hay = [p.headline, p.school, p.city, p.st, p.cat, p.business, p.level, p.greek, p.about, (p.skills || []).map(s => s[0]).join(" "), (p.honors || []).join(" ")].join(" ").toLowerCase();
+  const y = yearOf(p), checks = [
+    f.schools.length && f.schools.includes(schoolOf(p.school)),
+    f.years.length && f.years.includes(y),
+    f.decade && y && String(y).slice(0, 3) === f.decade.slice(0, 3),
+    f.st && (p.st || "").toUpperCase() === f.st,
+    f.city && ((p.city || "").toLowerCase().includes(f.city) || (f.city === "washington" && /^d\.?c\.?$/i.test(p.st || ""))),
+    f.flags.mentor && !!p.mentor, f.flags.honoree && !!p.honoree,
+    f.flags.biz && (!!p.business || /founder|owner|\bceo\b/i.test(p.headline || ""))];
+  const asked = [f.schools.length, f.years.length, f.decade, f.st, f.city, f.flags.mentor, f.flags.honoree, f.flags.biz].map(Boolean);
+  let hard = 0, miss = 0;
+  asked.forEach((a, i) => { if (a) checks[i] ? hard++ : miss++; });
+  let w = 0;
+  for (const x of f.words) { if (name.includes(x)) w += 3; else if ((SYN[x] || [x]).some(z => hay.includes(z))) w += 1; }
+  if (soft) return hard * 2 + w || -1;
+  if (miss || (f.words.length && !w)) return -1;
+  return 1 + hard + w;
+}
+function smartSearch(q, pool = P) {
+  const f = smartParse(q), rank = soft => pool.map(p => [p, smartScore(p, f, soft)]).filter(x => x[1] >= 0).sort((a, b) => b[1] - a[1] || (b[0].real - a[0].real) || (b[0].honoree ? 1 : 0) - (a[0].honoree ? 1 : 0)).map(x => x[0]);
+  let res = rank(false), close = false;
+  if (!res.length) { res = rank(true).slice(0, 12); close = res.length > 0; }
+  return { f, res, close };
+}
+const looksLikeQuestion = q => q.trim().split(/\s+/).length >= 3;
+
+/* ---------- ASK THE YEARBOOK (Claude, via Supabase Edge Function) ---------- */
+let askSeq = 0;
+async function askYearbook(q) {
+  const key = "ask:" + q.toLowerCase().trim();
+  try { const c = JSON.parse(sessionStorage.getItem(key) || "null"); if (c) return c; } catch (e) { }
+  if (!HA.sb) throw new Error("offline");
+  const { data, error } = await HA.sb.functions.invoke("ask-yearbook", { body: { q } });
+  if (error) { let code = ""; try { code = (await error.context.json()).error; } catch (e) { } throw new Error(code || "ai_unavailable"); }
+  try { sessionStorage.setItem(key, JSON.stringify(data)); } catch (e) { }
+  return data;
+}
+async function runAsk(q) {
+  const box = $("#askBox"); if (!box || !q.trim()) return;
+  const seq = ++askSeq;
+  box.className = "ask-box loading";
+  box.innerHTML = `<div class="ask-top"><span class="ask-mark">${SPARK}</span><div><span class="kicker">Ask the Yearbook</span><p class="ask-q">“${esc(q)}”</p></div></div>
+    <p class="ask-sum"><span class="ask-dots"><i></i><i></i><i></i></span> Reading every profile for you…</p><div class="grid-cards">${"<div class='ask-skel'></div>".repeat(3)}</div>`;
+  try {
+    const r = await askYearbook(q);
+    if (seq !== askSeq) return;
+    const hitsAI = (r.matches || []).map(m => [bySlug[m.slug], m.why]).filter(x => x[0]);
+    box.className = "ask-box";
+    box.innerHTML = `<div class="ask-top"><span class="ask-mark">${SPARK}</span><div><span class="kicker">Ask the Yearbook</span><p class="ask-q">“${esc(q)}”</p></div><button class="ask-x" aria-label="Close">×</button></div>
+      <p class="ask-sum">${esc(r.summary || "")}</p>
+      ${hitsAI.length ? `<div class="grid-cards ask-grid">${hitsAI.map(([p, why]) => `<div class="ask-hit"><p class="ask-why">${esc(why)}</p>${yCard(p)}</div>`).join("")}</div>` : ""}
+      ${(r.suggestions || []).length ? `<div class="ask-sugs"><span>Try</span>${r.suggestions.map(s => `<button data-ask="${esc(s)}">${esc(s)}</button>`).join("")}</div>` : ""}`;
+    $(".ask-x", box).addEventListener("click", () => { box.className = "ask-box"; box.innerHTML = ""; });
+    $$("[data-ask]", box).forEach(b => b.addEventListener("click", () => { const v = b.dataset.ask; $("#fQ").value = F.q = v; runFilter(); runAsk(v); }));
+  } catch (e) {
+    if (seq !== askSeq) return;
+    if (e.message === "not_configured" || e.message === "offline") { HA.askOff = 1; $$(".ask-btn,#askNow").forEach(b => b.remove()); }
+    box.className = "ask-box"; box.innerHTML = e.message === "slow_down" ? `<p class="ask-sum">That's a lot of questions at once. Give it a minute, the instant matches are below.</p>` : "";
+  }
+}
+
 function runFilter() {
-  const q = F.q.toLowerCase().trim();
-  const words = q.split(/\s+/).filter(w => w && !["in", "at", "the", "of", "and"].includes(w)).map(w => w.replace(/s$/, ""));
-  const res = P.filter(p => {
-    const hay = [p.name, p.headline, p.school, p.city, p.st, p.cat, p.business, p.level].join(" ").toLowerCase();
-    if (words.length && !words.every(w => (SYN[w] || [w]).some(x => hay.includes(x)))) return false;
+  const pool = P.filter(p => {
     if (F.school && p.school !== F.school) return false;
     if (F.city && loc(p) !== F.city) return false;
     if (F.cat && p.cat !== F.cat) return false;
@@ -411,8 +497,11 @@ function runFilter() {
     if (F.biz && !p.business) return false;
     if (F.honoree && !p.honoree) return false;
     return true;
-  }).sort((a, b) => (b.real - a.real) || (b.honoree || 0) - (a.honoree || 0));
-  $("#count").innerHTML = `<b>${res.length}</b> achiever${res.length === 1 ? "" : "s"} found`;
+  });
+  const sm = F.q.trim() ? smartSearch(F.q, pool) : null;
+  const res = sm ? sm.res : pool.sort((a, b) => (b.real - a.real) || (b.honoree ? 1 : 0) - (a.honoree ? 1 : 0));
+  $("#count").innerHTML = `${sm && sm.close ? "No exact match · <b>" + res.length + "</b> closest" : `<b>${res.length}</b> achiever${res.length === 1 ? "" : "s"} found`}${F.q.trim() && looksLikeQuestion(F.q) ? ` <button class="ask-inline" id="askNow">${SPARK} Ask the Yearbook instead</button>` : ""}`;
+  $("#askNow") && $("#askNow").addEventListener("click", () => runAsk(F.q));
   HA.act && HA.act.searched && HA.act.searched(res, F);
   $("#results").className = F.view === "list" ? "list-rows" : "grid-cards";
   $("#results").innerHTML = res.length ? res.map(yCard).join("") : `<div class="empty"><div class="h3" style="color:var(--cream)">No achievers match yet.</div><p style="margin-top:8px">Know someone who belongs here? <a href="#/nominate" style="color:var(--gold-2)">Nominate them</a>.</p></div>`;
@@ -422,9 +511,11 @@ function bindWhosWho() {
   Object.entries(map).forEach(([id, k]) => $("#" + id).addEventListener("change", e => { F[k] = e.target.value; runFilter(); }));
   [["fMentor", "mentor"], ["fBiz", "biz"], ["fHon", "honoree"]].forEach(([id, k]) => $("#" + id).addEventListener("change", e => { F[k] = e.target.checked; runFilter(); }));
   $("#fQ").addEventListener("input", e => { F.q = e.target.value; runFilter(); });
+  $("#dirSearch").addEventListener("submit", e => { e.preventDefault(); $("#fQ").blur(); runAsk(F.q); });
   $("#fClear").addEventListener("click", () => { location.hash = "#/whos-who"; });
   $$("[data-view]").forEach(b => b.addEventListener("click", () => { F.view = b.dataset.view; $$("[data-view]").forEach(x => x.classList.toggle("on", x === b)); runFilter(); }));
   runFilter();
+  if (F.ask && F.q.trim()) runAsk(F.q);
 }
 
 /* ---------- PROFILE ---------- */
@@ -981,7 +1072,7 @@ function route() {
 }
 function bindHome() {
   const cv = $("#heroCv"); cleanup.push(constellation(cv, { n: innerWidth < 760 ? 40 : 80 }));
-  $("#heroSearch").addEventListener("submit", e => { e.preventDefault(); location.hash = "#/whos-who?q=" + encodeURIComponent(new FormData(e.target).get("q") || ""); });
+  $("#heroSearch").addEventListener("submit", e => { e.preventDefault(); const q = String(new FormData(e.target).get("q") || "").trim(); location.hash = "#/whos-who?q=" + encodeURIComponent(q) + (looksLikeQuestion(q) ? "&ask=1" : ""); });
   $$("[data-rail]").forEach(b => b.addEventListener("click", () => $("#rail").scrollBy({ left: +b.dataset.rail * 320, behavior: "smooth" })));
   const st = $("#stack"), c1 = $(".pcard.c1", st);
   const tilt = e => { const r = st.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5; c1.style.transform = `translateX(-50%) rotateY(${x * 18 - 4}deg) rotateX(${-y * 12 + 2}deg)`; };
@@ -1043,9 +1134,10 @@ const openK = () => { ck.classList.add("open"); kIn.value = ""; renderK(); setTi
 const closeK = () => ck.classList.remove("open");
 function renderK() {
   const q = kIn.value.toLowerCase().trim();
-  const ppl = P.filter(p => !q || [p.name, p.headline, p.school, p.city, p.cat].join(" ").toLowerCase().includes(q)).slice(0, 7).map(p => ({ href: "#/p/" + p.slug, html: `${av(p, 38)}<span><b>${esc(p.name)}</b><small>${esc(p.headline)}</small></span>` }));
+  const ask = looksLikeQuestion(q) && !HA.askOff ? [{ href: "#/whos-who?q=" + encodeURIComponent(kIn.value.trim()) + "&ask=1", html: `<span class="mk ask-mk">${SPARK}</span><span><b>Ask the Yearbook</b><small>“${esc(kIn.value.trim())}”</small></span>` }] : [];
+  const ppl = (q ? smartSearch(q).res : P).slice(0, ask.length ? 6 : 7).map(p => ({ href: "#/p/" + p.slug, html: `${av(p, 38)}<span><b>${esc(p.name)}</b><small>${esc(p.headline)}</small></span>` }));
   const sch = q ? HA.schools.filter(s => s.name.toLowerCase().includes(q)).slice(0, 3).map(s => ({ href: "#/whos-who?school=" + encodeURIComponent(s.name), html: `<span class="mk" style="width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--burg);color:var(--gold-2)">${I.cap.replace("<svg", '<svg width="18" height="18"')}</span><span><b>${esc(s.name)}</b><small>${esc(s.city)}, ${s.st} · see achievers</small></span>` })) : [];
-  hits = ppl.concat(sch); sel = 0;
+  hits = ask.concat(ppl, sch); sel = 0;
   kRes.innerHTML = hits.map((h, i) => `<a href="${h.href}" class="${i ? "" : "sel"}">${h.html}</a>`).join("") || `<div style="padding:20px;color:var(--mute)">No matches. <a href="#/nominate" style="color:var(--gold-2)">Nominate someone?</a></div>`;
 }
 kIn.addEventListener("input", renderK);

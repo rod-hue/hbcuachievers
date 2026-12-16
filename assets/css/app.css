@@ -1077,3 +1077,31 @@ a.fc:hover,button.fc:hover{transform:translateY(-3px);border-color:var(--line-2)
 .cls-foot{display:flex;gap:16px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;margin-top:90px;padding-top:40px;border-top:1px solid var(--line)}
 .cls-foot .cls-find{margin-top:0}
 @media (max-width:760px){.cls-dec{grid-template-columns:1fr;gap:10px}.cls-year::after{font-size:58vw;right:-6vw;top:62%;opacity:.7}.cls-find .btn{width:100%;justify-content:center}}
+
+/* ---------- smart search + Ask the Yearbook ---------- */
+.ask-btn{gap:7px;flex:none}.ask-btn svg{width:15px;height:15px}
+.ask-inline{display:inline-flex;align-items:center;gap:6px;margin-left:14px;padding:7px 12px;border-radius:999px;border:1px solid var(--line-2);color:var(--gold-2);font:600 11px/1 var(--f-m);letter-spacing:.08em;text-transform:uppercase;background:rgba(201,163,90,.06);transition:background .2s,border-color .2s}
+.ask-inline svg{width:13px;height:13px}.ask-inline:hover{background:rgba(201,163,90,.16);border-color:var(--gold)}
+.ask-box:empty{display:none}
+.ask-box{position:relative;margin:0 0 34px;padding:26px 26px 28px;border-radius:var(--r-lg);border:1px solid rgba(201,163,90,.38);background:radial-gradient(700px circle at 0% 0%,rgba(122,21,48,.42),transparent 60%),linear-gradient(180deg,rgba(201,163,90,.07),rgba(20,15,17,.4));box-shadow:0 30px 80px -40px rgba(201,163,90,.35)}
+.ask-top{display:flex;gap:14px;align-items:flex-start}
+.ask-mark{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--ink);background:linear-gradient(135deg,var(--gold-2),var(--gold));box-shadow:0 8px 24px -8px rgba(201,163,90,.7)}
+.ask-mark svg{width:20px;height:20px}
+.ask-q{font:400 clamp(20px,2.4vw,26px)/1.2 var(--f-d);color:var(--cream);margin-top:8px}
+.ask-x{margin-left:auto;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);color:var(--mute);font-size:20px;line-height:1}.ask-x:hover{color:var(--cream);border-color:var(--line-2)}
+.ask-sum{margin:16px 0 0;color:var(--cream);opacity:.92;max-width:70ch;line-height:1.55}
+.ask-grid{margin-top:22px}
+.ask-hit{display:flex;flex-direction:column;gap:10px}
+.ask-hit .ycard{flex:1}
+.ask-why{position:relative;padding:10px 14px 10px 32px;border-radius:12px;background:rgba(201,163,90,.09);border:1px solid rgba(201,163,90,.22);color:var(--gold-2);font-size:14px;line-height:1.4}
+.ask-why::before{content:"✦";position:absolute;left:12px;top:10px;color:var(--gold)}
+.ask-sugs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:22px}
+.ask-sugs span{font:500 11px/1 var(--f-m);letter-spacing:.18em;text-transform:uppercase;color:var(--mute);margin-right:4px}
+.ask-sugs button{padding:9px 14px;border-radius:999px;border:1px solid var(--line-2);color:var(--cream);font-size:14px;transition:all .2s}.ask-sugs button:hover{border-color:var(--gold);color:var(--gold-2)}
+.ask-dots{display:inline-flex;gap:4px;margin-right:8px;vertical-align:middle}.ask-dots i{width:6px;height:6px;border-radius:50%;background:var(--gold);animation:askd 1s infinite ease-in-out}.ask-dots i:nth-child(2){animation-delay:.15s}.ask-dots i:nth-child(3){animation-delay:.3s}
+@keyframes askd{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+.ask-skel{height:250px;border-radius:var(--r-lg);border:1px solid var(--line);background:linear-gradient(100deg,rgba(255,255,255,.02) 30%,rgba(201,163,90,.09) 50%,rgba(255,255,255,.02) 70%) 0 0/300% 100%;animation:asks 1.4s infinite linear}
+@keyframes asks{to{background-position:-300% 0}}
+.ask-mk{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;color:var(--ink);background:linear-gradient(135deg,var(--gold-2),var(--gold))}
+@media (max-width:760px){.ask-btn span{display:none}.ask-box{padding:20px 16px 22px}.ask-inline{display:flex;margin:12px 0 0}}
+@media (prefers-reduced-motion:reduce){.ask-dots i,.ask-skel{animation:none}}
