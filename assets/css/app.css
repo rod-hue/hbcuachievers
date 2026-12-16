@@ -257,7 +257,7 @@ section{position:relative}
 .logos{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
 .logos div{aspect-ratio:2/1;display:grid;place-items:center;border-right:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--mute-2);font:500 12px/1.4 var(--f-m);letter-spacing:.12em;text-transform:uppercase;text-align:center;padding:16px;transition:background .3s,color .3s}
 .logos div:hover{background:rgba(201,163,90,.05);color:var(--gold)}
-.logos div:nth-child(4n){border-right:0}
+.logos>*:nth-child(4n){border-right:0}
 
 /* ---------- CTA band ---------- */
 .cta{padding:140px 0;text-align:center;overflow:hidden;position:relative}
@@ -479,7 +479,7 @@ textarea.field{min-height:120px;resize:vertical}
   .nav-cta .btn{display:none}
   .stats{grid-template-columns:1fr 1fr}.stats div:nth-child(2){border-right:0}.stats div:nth-child(-n+2){border-bottom:1px solid var(--line)}
   .explore,.events,.feat{grid-template-columns:1fr}.ev.hero{grid-column:auto}
-  .logos{grid-template-columns:1fr 1fr}.logos div:nth-child(2n){border-right:0}
+  .logos{grid-template-columns:1fr 1fr}.logos>*:nth-child(2n){border-right:0}
   .hon-wall,.fgrid2{grid-template-columns:1fr}
   .stack{height:500px}
   .pcard.c1{width:280px}.pcard.c2,.pcard.c3{width:200px}
@@ -1107,3 +1107,7 @@ a.fc:hover,button.fc:hover{transform:translateY(-3px);border-color:var(--line-2)
 @media (prefers-reduced-motion:reduce){.ask-dots i,.ask-skel{animation:none}}
 
 .feat .onstage.tall{min-height:270px}
+.logos>a.logo-link{aspect-ratio:2/1;display:grid;place-content:center;gap:2px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--gold);font:500 12px/1.4 var(--f-m);letter-spacing:.12em;text-transform:uppercase;text-align:center;padding:16px;background:rgba(201,163,90,.06);transition:background .3s}
+.logos>a.logo-link:hover{background:rgba(201,163,90,.14)}
+.logo-go{margin-top:10px;font-size:10px;letter-spacing:.1em;text-transform:none;color:var(--mute);transition:color .3s}.logos>a.logo-link:hover .logo-go{color:var(--gold-2)}
+.vi-link{color:var(--gold-2);border-bottom:1px solid rgba(201,163,90,.4)}.vi-link:hover{border-color:var(--gold-2)}

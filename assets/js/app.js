@@ -251,7 +251,7 @@ ${pricingBlock()}
 <section class="sec">
   <div class="wrap">
     <div class="sec-head"><div><span class="kicker">Sponsors &amp; partners</span><h2 class="h2">Built with <span class="it">partners</span> who invest in excellence.</h2></div><a class="btn btn-ghost" href="#/partners">Become a partner</a></div>
-    <div class="logos">${["Presented by<br><b style='color:var(--cream);font-size:15px'>Vote Influencers</b>", "Corporate partner", "HBCU business partner", "Community sponsor", "Founding partner", "Media partner", "Corporate partner", "Your brand here"].map(t => `<div>${t}</div>`).join("")}</div>
+    <div class="logos"><a class="logo-link" href="https://voteinfluencers.com" target="_blank" rel="noopener" aria-label="Vote Influencers website">Presented by<br><b style='color:var(--cream);font-size:15px'>Vote Influencers</b><span class="logo-go">voteinfluencers.com ↗</span></a>${["Corporate partner", "HBCU business partner", "Community sponsor", "Founding partner", "Media partner", "Corporate partner", "Your brand here"].map(t => `<div>${t}</div>`).join("")}</div>
   </div>
 </section>
 
@@ -644,7 +644,7 @@ function vAwards() {
 <section class="phead" style="padding-bottom:0"><div class="wrap">
   <span class="kicker">HBCU Achiever Awards</span>
   <h1 class="h1">Celebrating excellence. <span class="it gold-text">Honoring impact.</span></h1>
-  <p class="lede">A permanent record of the people the HBCU family has stood up to applaud. Presented by Vote Influencers in Washington, D.C.</p>
+  <p class="lede">A permanent record of the people the HBCU family has stood up to applaud. Presented by <a class="vi-link" href="https://voteinfluencers.com" target="_blank" rel="noopener">Vote Influencers</a> in Washington, D.C.</p>
 </div></section>
 <section class="sec" style="padding-top:60px"><div class="wrap">
   <div class="mosaic">
@@ -921,7 +921,7 @@ function vPartners() {
   return `
 <section class="phead"><div class="wrap"><span class="kicker">Sponsors &amp; partners</span><h1 class="h1">Invest where <span class="it gold-text">excellence lives.</span></h1><p class="lede">Reach a verified national network of HBCU professionals, entrepreneurs and leaders, and stand beside the people they celebrate.</p></div></section>
 <section style="padding-bottom:120px"><div class="wrap">
-  <div class="awards-band" style="border-radius:var(--r-lg);overflow:hidden;min-height:480px;margin-bottom:60px"><div class="ph"><img class="phimg" src="assets/img/group-brothers.jpg" alt="" loading="lazy"></div><div class="tx"><span class="kicker">Presented by</span><h2 class="h2" style="color:#fff;margin-top:16px">Vote Influencers</h2><p class="lede" style="color:#ecc9d1;margin-top:16px">The civic engagement company behind the HBCU Achiever Awards, connecting culture, community and the ballot box.</p><a class="btn btn-gold" href="https://voteinfluencers.com/" target="_blank" rel="noopener" style="margin-top:26px;align-self:flex-start">voteinfluencers.com ↗</a></div></div>
+  <div class="awards-band" style="border-radius:var(--r-lg);overflow:hidden;min-height:480px;margin-bottom:60px"><div class="ph"><img class="phimg" src="assets/img/group-brothers.jpg" alt="" loading="lazy"></div><div class="tx"><span class="kicker">Presented by</span><h2 class="h2" style="color:#fff;margin-top:16px"><a href="https://voteinfluencers.com" target="_blank" rel="noopener" style="color:inherit">Vote Influencers</a></h2><p class="lede" style="color:#ecc9d1;margin-top:16px">The civic engagement company behind the HBCU Achiever Awards, connecting culture, community and the ballot box.</p><a class="btn btn-gold" href="https://voteinfluencers.com/" target="_blank" rel="noopener" style="margin-top:26px;align-self:flex-start">voteinfluencers.com ↗</a></div></div>
   <div class="biz">${tiers.map((t, i) => `<div class="bz rv"><span class="mono" style="color:var(--gold)">Tier 0${i + 1}</span><b style="font:500 26px/1.15 var(--f-d)">${t[0]}</b><p style="color:var(--mute)">${t[1]}</p></div>`).join("")}</div>
   <div class="claim"><div><b style="font:500 22px/1.2 var(--f-d)">Let’s build your partnership.</b><div style="color:#ecc9d1;font-size:14px;margin-top:4px">Partnerships support the platform and events. They never influence awards selection.</div></div><a class="btn btn-gold" href="mailto:${CONTACT}?subject=HBCU%20Achievers%20partnership">Start the conversation</a></div>
 </div></section>`;
@@ -1007,7 +1007,7 @@ function vBooklet(params) {
     <a class="btn btn-ghost btn-sm" href="${BOOK.pdf}" download>Download PDF</a>
   </div>
   <div class="bk-thumbs" id="bkThumbs">${Array.from({ length: BOOK.n }, (_, i) => `<button data-go="${i + 1}" aria-label="Page ${i + 1}: ${esc(BOOK.labels[i])}"><img src="${bookThumb(i + 1)}" alt="" loading="lazy"><span>${i + 1}</span></button>`).join("")}</div>
-  <p class="note" style="margin-top:26px">Program booklet designed by Morganne Norwood. Presented by Vote Influencers.</p>
+  <p class="note" style="margin-top:26px">Program booklet designed by Morganne Norwood. Presented by <a class="vi-link" href="https://voteinfluencers.com" target="_blank" rel="noopener">Vote Influencers</a>.</p>
 </div></section>`;
 }
 function bindBooklet(params) {
