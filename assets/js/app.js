@@ -110,7 +110,7 @@ function constellation(canvas, opts = {}) {
 /* ======================================================================
    VIEWS
    ====================================================================== */
-const featured = ["christopher-smith", "keisha-mulfort", "amaris-johnson", "brittany-holloman", "frederica-wilson", "killer-mike", "glenda-glover", "makeda-mclune", "angela-williams", "james-robinson"].map(s => bySlug[s]);
+const featured = ["christopher-smith", "makeda-mclune", "keisha-mulfort", "amaris-johnson", "brittany-holloman", "frederica-wilson", "killer-mike", "glenda-glover", "angela-williams", "james-robinson"].map(s => bySlug[s]);
 const realCount = P.filter(p => p.real).length;
 
 function vHome() {
