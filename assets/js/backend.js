@@ -30,18 +30,22 @@ function toPerson(r, base = {}) {
     greek: r.organization || base.greek || "", cat: r.category || base.cat, level: r.career_level || base.level,
     city: r.city || base.city || "", st: r.state || base.st || "", business: r.business || base.business || "", businessUrl: r.website || base.businessUrl || "",
     mentor: r.mentor, honoree: r.is_honoree ? (r.honoree_year || base.honoree || true) : base.honoree, member: r.membership_status === "active",
-    claimed: !!r.user_id, tone: base.tone || [345 - (r.full_name || "").length * 7 % 90, 42]
+    claimed: !!r.user_id, tone: base.tone || [345 - (r.full_name || "").length * 7 % 90, 42],
+    memberNo: r.member_no || base.memberNo, cardPhoto: r.card_photo_url || "", cardPos: r.card_pos || "50% 22%", cardTheme: r.card_theme || "crimson",
+    skills: r.skills?.length ? r.skills.map(x => [x, 0]) : base.skills, socials: r.socials || {}, linkedin: r.linkedin || ""
   });
 }
 async function loadPublished() {
-  const { data, error } = await sb.from("profiles").select("*, legacy_entries(kind,title,detail,position), honors(title)").eq("status", "published");
+  const { data, error } = await sb.from("profiles").select("*, legacy_entries(kind,title,detail,year,position), honors(title), profile_media(url,caption,year,w,h,position), profile_features(kind,title,outlet,url,image_url,date,blurb,position)").eq("status", "published");
   if (error) throw error;
   const P = HA.people, by = U().bySlug;
   for (const r of data) {
     const base = by[r.slug];
     const p = toPerson(r, base || {});
-    if (r.legacy_entries?.length) p.legacy = r.legacy_entries.sort((a, b) => a.position - b.position).map(e => [e.kind, e.title, e.detail]);
+    if (r.legacy_entries?.length) p.legacy = r.legacy_entries.sort((a, b) => a.position - b.position).map(e => [e.kind, e.title, e.detail, e.year || ""]);
     if (r.honors?.length) p.honors = r.honors.map(h => h.title);
+    const byPos = (a, b) => a.position - b.position;
+    p.media = (r.profile_media || []).sort(byPos); p.features = (r.profile_features || []).sort(byPos);
     if (!base) { P.splice(P.findIndex(x => x.sample) >>> 0, 0, p); by[p.slug] = p; }
   }
 }
@@ -175,8 +179,9 @@ function completeness(m, extra = {}) {
 
 async function meProfile(box) {
   const m = S.me;
-  const [{ data: leg }, { data: hon }] = await Promise.all([
-    sb.from("legacy_entries").select("*").eq("profile_id", m.id).order("position"), sb.from("honors").select("*").eq("profile_id", m.id)]);
+  const [{ data: leg }, { data: hon }, { data: med }, { data: fea }] = await Promise.all([
+    sb.from("legacy_entries").select("*").eq("profile_id", m.id).order("position"), sb.from("honors").select("*").eq("profile_id", m.id),
+    sb.from("profile_media").select("*").eq("profile_id", m.id).order("position"), sb.from("profile_features").select("*").eq("profile_id", m.id).order("position")]);
   const opt = (list, v) => list.map(o => `<option${o === v ? " selected" : ""}>${esc(o)}</option>`).join("");
   const locked = ["submitted", "in_review"].includes(m.status);
   box.innerHTML = `
@@ -205,6 +210,7 @@ async function meProfile(box) {
   </div></div>
   <div class="panel"><div class="row-between"><h3 class="h3">Legacy Line</h3><button type="button" class="btn btn-ghost btn-sm" id="legAdd">+ Add a milestone</button></div><p class="note">Your timeline, from campus to now. Drag order: top is earliest.</p><div id="legList" class="leg-list"></div></div>
   <div class="panel"><div class="row-between"><h3 class="h3">Honors &amp; awards</h3><button type="button" class="btn btn-ghost btn-sm" id="honAdd">+ Add an honor</button></div><div id="honList" class="leg-list"></div></div>
+  <div id="pfMore"></div>
   <div class="panel"><h3 class="h3">Privacy &amp; mentoring</h3>
     <label class="toggle fl full">I’m open to mentoring students and early-career professionals<input type="checkbox" name="mentor"${m.mentor ? " checked" : ""}><i></i></label>
     <label class="toggle fl full">Show my email to signed-in members<input type="checkbox" name="show_email"${m.show_email ? " checked" : ""}><i></i></label>
@@ -228,21 +234,24 @@ async function meProfile(box) {
   const preview = () => {
     const d = { ...S.me, ...vals() }, c = completeness(d, { legacy: legacy.filter(l => l.title).length });
     $("#pfPrev").innerHTML = U().yCard(toPerson({ ...d, status: "published" }, { tone: [345, 42] }));
+    typeof more !== "undefined" && more.refresh(d);
     $("#pfChecklist").innerHTML = `<h4 class="h4">${c.pct}% complete</h4><div class="pbar"><i style="width:${c.pct}%"></i></div>${c.miss.length ? `<ul class="todo">${c.miss.map(x => `<li>${x}</li>`).join("")}</ul>` : `<p class="note" style="color:var(--ok)">Everything the editors need is here.</p>`}`;
     $(".dash-ring")?.style.setProperty("--p", c.pct); const b = $(".dash-ring b"); if (b) b.textContent = c.pct + "%";
     $("#aboutN").textContent = (f.about.value || "").length;
   };
+  const more = HA.A.editor({ sb, me: S.me, uid: S.user.id, root: $("#pfMore"), dirty: () => dirty(), legacyCount: () => legacy.filter(l => l.title).length, media: med, features: fea });
   let t; const dirty = () => { $("#saveState").textContent = "Unsaved changes"; preview(); clearTimeout(t); t = setTimeout(() => save(), 1800); };
   f.addEventListener("input", dirty); f.addEventListener("change", dirty);
   async function save(status) {
     clearTimeout(t); $("#saveState").textContent = "Saving…";
-    const d = vals(); if (status) d.status = status;
+    const d = Object.assign(vals(), more.fields()); if (status) d.status = status;
     const { data, error } = await sb.from("profiles").update(d).eq("id", S.me.id).select().single();
     if (error) { $("#saveState").textContent = "Couldn’t save"; return fail(error, "Save failed"); }
     const clean = legacy.filter(l => l.title.trim()).map((l, i) => ({ profile_id: S.me.id, kind: l.kind, title: l.title, detail: l.detail, year: l.year, position: i }));
     const ch = honors.filter(h => h.title.trim()).map(h => ({ profile_id: S.me.id, title: h.title, year: h.year }));
     await sb.from("legacy_entries").delete().eq("profile_id", S.me.id); if (clean.length) await sb.from("legacy_entries").insert(clean);
     await sb.from("honors").delete().eq("profile_id", S.me.id); if (ch.length) await sb.from("honors").insert(ch);
+    try { await more.save(S.me.id); } catch (er) { $("#saveState").textContent = "Couldn’t save photos or features"; return fail(er, "Save failed"); }
     S.me = data; $("#saveState").textContent = "All changes saved · " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     return true;
   }

@@ -459,6 +459,7 @@ function vProfile(slug) {
         ${p.business ? `<span>${I.bag}${esc(p.business)}</span>` : ""}
         ${badgeLine(p)}${p.sample ? `<span class="sample-flag">Sample profile</span>` : ""}
       </div>
+      ${HA.A ? HA.A.linksHTML(p) : ""}
     </div>
     <div class="prof-acts">
       <button class="btn btn-gold" data-connect="${p.slug}">${I.plus} Connect</button>
@@ -470,17 +471,20 @@ function vProfile(slug) {
   ${p.honoree && !p.claimed ? `<div class="claim"><div><b style="font:500 20px/1.2 var(--f-d)">Is this you, ${esc(p.name.split(" ").slice(p.name.startsWith("Dr.") || p.name.startsWith("Congresswoman") ? 1 : 0)[0])}?</b><div style="color:#ecc9d1;font-size:14px;margin-top:4px">Your honoree page is reserved. Claim it to add your photo, story and Legacy Line.</div></div><a class="btn btn-gold" href="#/join?claim=${p.slug}">Claim this profile</a></div>` : ""}
   <div class="prof-stats">
     ${conns ? `<div><b>${conns}</b><span>Connections</span></div>` : `<div><b>${p.honoree ? p.honoree : "★"}</b><span>${p.honoree ? "Honoree class" : "Founding member"}</span></div>`}
-    <div><b>${skills.reduce((a, s) => a + s[1], 0) || "—"}</b><span>Endorsements</span></div>
+    ${(p.media || []).length && !skills.reduce((a, s) => a + s[1], 0) ? `<div><b>${p.media.length}</b><span>Photos</span></div>` : `<div><b>${skills.reduce((a, s) => a + s[1], 0) || "—"}</b><span>Endorsements</span></div>`}
+    ${(p.features || []).length ? `<div><b>${p.features.length}</b><span>Featured</span></div>` : ""}
     <div><b>${(p.honors || []).length + (p.honoree ? 1 : 0)}</b><span>Honors</span></div>
     <div><b>${signs.length + defaults.length}</b><span>Yearbook signatures</span></div>
     ${p.mentor ? `<div><b style="color:var(--ok)">Open</b><span>To mentoring</span></div>` : ""}
   </div>
-  <div class="tabs" role="tablist">${["Overview", "Legacy Line", "Honors", "Yearbook"].map((t, i) => `<button class="${i ? "" : "on"}" data-tab="${i}">${t}</button>`).join("")}</div>
+  <div class="tabs" role="tablist">${[["Overview", 0], ...((p.media || []).length ? [["Photos", 4]] : []), ...((p.features || []).length ? [["Featured", 5]] : []), ["Legacy Line", 1], ["Honors", 2], ["Yearbook", 3]].map(([t, i]) => `<button class="${i ? "" : "on"}" data-tab="${i}">${t}</button>`).join("")}</div>
   <div class="prof-grid">
     <div>
       <div data-pane="0">
         <div class="panel about-p"><h3>About</h3>${about.split(/\n\s*\n/).map(t => `<p>${esc(t.trim())}</p>`).join("")}</div>
-        <div class="panel"><h3>Featured</h3><div class="feat">
+        ${(p.media || []).length ? `<div class="panel"><div class="row-between"><h3>Photo story</h3>${p.media.length > 6 ? `<button class="linkbtn" data-tabgo="4">See all ${p.media.length} photos →</button>` : ""}</div>${HA.A.galleryHTML(p, 6)}</div>` : ""}
+        ${(p.features || []).length ? `<div class="panel"><div class="row-between"><h3>Featured</h3>${p.features.length > 3 ? `<button class="linkbtn" data-tabgo="5">See all ${p.features.length} →</button>` : ""}</div>${HA.A.featHTML(p, 3)}</div>` : ""}
+        <div class="panel"${(p.features || []).length ? " hidden" : ""}><h3>Featured</h3><div class="feat">
           ${p.founder ? `<div class="onstage" style="position:relative;overflow:hidden"><img class="phimg" src="assets/img/chris-mic.jpg" alt="" loading="lazy"><span class="tag" style="align-self:flex-start;background:rgba(10,8,9,.7);position:relative;z-index:3">On stage</span><b style="text-shadow:0 2px 12px #000;position:relative;z-index:3">Hosting the 3rd Annual HBCU Achiever Awards</b></div>` : ""}
           ${p.honoree ? `<div style="background:linear-gradient(180deg,rgba(10,8,9,.2),rgba(10,8,9,.9)),url(assets/img/${p.honoree === 2026 ? "presentation" : "stage"}.jpg) 50% 30%/cover"><span class="tag w" style="align-self:flex-start">Award</span><b>${p.honoree} HBCU Achiever Awards honoree</b></div>` : ""}
           <div><span class="mono">Spotlight reel</span><b>${p.real ? "Video interview coming soon" : "Add a 60-second spotlight video"}</b></div>
@@ -489,7 +493,10 @@ function vProfile(slug) {
         </div></div>
         ${skills.length ? `<div class="panel"><h3>Endorsed for <span class="mono">Tap to endorse</span></h3><div class="skills">${skills.map(s => `<span class="skill">${esc(s[0])}<button data-endorse>${s[1] ? "+" + s[1] : "+"}</button></span>`).join("")}</div></div>` : ""}
       </div>
-      <div data-pane="1" hidden><div class="panel"><h3>Legacy Line</h3><div class="timeline">${legacy.map(l => `<div class="tl"><span class="k">${esc(l[0])}</span><b>${esc(l[1])}</b><p>${esc(l[2])}</p></div>`).join("")}</div></div></div>
+      <div data-pane="1" hidden><div class="panel"><h3>Legacy Line</h3><div class="timeline" data-lbset="${p.slug}">${legacy.map(l => { const y = l[3] || (/^\d{4}$/.test(l[0]) ? l[0] : ""); const ph = y ? (p.media || []).map((m, i) => [m, i]).filter(([m]) => m.year === y).slice(0, 4) : [];
+        return `<div class="tl"><span class="k">${esc(l[0])}</span><b>${esc(l[1])}</b><p>${esc(l[2])}</p>${ph.length ? `<div class="tl-ph">${ph.map(([m, i]) => `<button data-lb="${i}" aria-label="${esc(m.caption || "Photo")}"><img src="${esc(m.url)}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}</div>`; }).join("")}</div></div></div>
+      <div data-pane="4" hidden>${HA.A && (p.media || []).length ? HA.A.photosPane(p) : ""}</div>
+      <div data-pane="5" hidden>${HA.A && (p.features || []).length ? `<div class="panel"><h3>Featured <span class="mono">${p.features.length} items</span></h3>${HA.A.featHTML(p)}</div>` : ""}</div>
       <div data-pane="2" hidden><div class="panel"><h3>Honors &amp; recognition</h3>${(p.honors || []).concat(p.honoree ? [`${p.honoree} HBCU Achiever Awards Honoree`] : []).map(h => `<div style="display:flex;gap:14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)"><span style="width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:rgba(201,163,90,.12);color:var(--gold-2)">${I.star.replace("<svg", '<svg width="18" height="18"')}</span><b style="font-weight:600">${esc(h)}</b></div>`).join("") || `<p style="color:var(--mute)">No honors listed yet.</p>`}</div></div>
       <div data-pane="3" hidden><div class="panel"><h3>Sign the yearbook</h3>
         <div class="yb-sign"><textarea id="ybText" maxlength="160" placeholder="Leave ${esc(p.name.split(" ")[0])} a note…"></textarea><button class="btn btn-gold" id="ybBtn" style="height:auto">Sign</button></div>
@@ -506,10 +513,10 @@ function vProfile(slug) {
       </div></div>
       ${p.mentor ? `<div class="panel"><div class="mentor"><span class="pulse"></span><div><b>Open to mentoring</b><div style="font-size:13px;color:var(--mute)">Students and early-career professionals can request a session.</div></div></div><button class="btn btn-ghost" data-gate="mentor" data-slug="${p.slug}" style="width:100%;justify-content:center;margin-top:14px">Request mentorship</button></div>` : ""}
       ${p.businessUrl || p.business ? `<div class="panel"><h3>Business</h3><div style="display:flex;gap:14px;align-items:center"><span class="bz"><span class="lg">${esc((p.business || "").split(" ").map(w => w[0]).join("").slice(0, 2))}</span></span><div><b>${esc(p.business)}</b>${p.businessUrl ? `<div><a href="${p.businessUrl}" target="_blank" rel="noopener" style="color:var(--gold-2);font-size:14px">Visit website ↗</a></div>` : ""}</div></div></div>` : ""}
-      <div class="panel"><h3>Achiever Card</h3>
-        <div class="idcard"><div style="display:flex;justify-content:space-between"><svg style="width:34px;height:34px"><use href="#crest"/></svg>${verified(p) ? `<span class="mono" style="color:var(--gold-2);font-size:10px">VERIFIED</span>` : `<span class="mono" style="font-size:10px">PREVIEW</span>`}</div>
-          <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div style="font:500 19px/1.1 var(--f-d)">${esc(p.name)}</div><div class="mono" style="font-size:10px;margin-top:6px">${esc(p.school || "HBCU Achievers")}</div></div><div class="qr">${qr(p.slug)}</div></div></div>
-        <button class="btn btn-ghost" data-share="${p.slug}" style="width:100%;justify-content:center;margin-top:14px">${I.share} Share profile link</button>
+      <div class="panel ac-panel"><h3>Achiever Card <span class="mono">${HA.A ? "Tap to flip" : ""}</span></h3>
+        ${HA.A ? HA.A.cardHTML(p, { cls: "ac-side" }) : ""}
+        <div class="ac-acts"><a class="btn btn-gold" href="#/card/${p.slug}">Open card</a><button class="btn btn-ghost" data-cardpng="card" data-slug="${p.slug}">Download</button></div>
+        <button class="btn btn-ghost" data-share="${p.slug}" style="width:100%;justify-content:center;margin-top:10px">${I.share} Share profile link</button>
       </div>
       <div class="panel"><h3>Similar achievers</h3>${P.filter(x => x !== p && (x.cat === p.cat || (p.school && x.school === p.school))).slice(0, 4).map(x => `<a href="#/p/${x.slug}" style="display:flex;gap:12px;align-items:center;padding:9px 0">${av(x, 40)}<div style="min-width:0"><b style="font-size:14px">${esc(x.name)}</b><div style="font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px">${esc(x.headline)}</div></div></a>`).join("") || `<p style="color:var(--mute)">More coming soon.</p>`}</div>
     </aside>
@@ -531,6 +538,8 @@ function bindProfile(slug) {
     $("#ybText").value = ""; toast("Signed. Your note is on their yearbook page.");
   });
   const cv = $("#coverCv"); if (cv) cleanup.push(constellation(cv, { n: 50, link: 130 }));
+  HA.A && HA.A.bindCards(app);
+  $$("[data-tabgo]").forEach(b => b.addEventListener("click", () => { $(`[data-tab="${b.dataset.tabgo}"]`)?.click(); $(".tabs")?.scrollIntoView({ behavior: "smooth", block: "start" }); }));
   HA.act && HA.act.profileOpened && HA.act.profileOpened(bySlug[slug]);
 }
 
