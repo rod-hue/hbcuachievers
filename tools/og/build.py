@@ -206,7 +206,7 @@ def render(r, photo, face):
     spaced(d, (x + 54, 72), "HBCU ACHIEVERS", font("PlexMono.ttf", 16), GOLD, 4)
 
     if r.get("is_honoree"): pill = f"{r.get('honoree_year') or ''} HONOREE".strip()
-    elif r.get("member_no") == 1: pill = "FOUNDER"
+    elif r.get("slug") in ("christopher-smith", "makeda-mclune"): pill = "FOUNDER"
     else: pill = "VERIFIED ACHIEVER" if r.get("verified") else "ACHIEVER"
     pf = font("PlexMono.ttf", 14); pw = spaced_len(d, pill, pf, 2.5)
     y = 138

@@ -1105,3 +1105,5 @@ a.fc:hover,button.fc:hover{transform:translateY(-3px);border-color:var(--line-2)
 .ask-mk{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;color:var(--ink);background:linear-gradient(135deg,var(--gold-2),var(--gold))}
 @media (max-width:760px){.ask-btn span{display:none}.ask-box{padding:20px 16px 22px}.ask-inline{display:flex;margin:12px 0 0}}
 @media (prefers-reduced-motion:reduce){.ask-dots i,.ask-skel{animation:none}}
+
+.feat .onstage.tall{min-height:270px}

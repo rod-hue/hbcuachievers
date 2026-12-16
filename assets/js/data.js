@@ -128,8 +128,10 @@ HA.people = [
     honors: ["Distinguished Honoree, HBCU Achiever Awards (2026)", "POLITICO Recast Power List (2023)", "AAPC 40 Under 40 (2023)"] },
 
   /* ---- 2025 HBCU Achiever Awards honorees (names + titles as printed in the program) ---- */
-  { slug: "makeda-mclune", real: true, team: true, name: "Makeda McLune", initials: "MM", photo: "assets/img/makeda-mclune.jpg",
-    headline: "Co-Founder, Vote Influencers", school: "", city: "", st: "", cat: "Politics & Public Service", level: "Executive", tone: [150, 45] },
+  { slug: "makeda-mclune", real: true, founder: true, team: true, name: "Makeda McLune", initials: "MM", photo: "assets/img/makeda-mclune.jpg",
+    stage: "assets/img/makeda-mic.jpg", stageCap: "On the mic at the 3rd Annual HBCU Achiever Awards",
+    headline: "Co-Founder, HBCU Achievers & Vote Influencers · Principal, The McLune Group", school: "", affiliation: "Founder", city: "Miami", st: "FL",
+    greek: "Alpha Kappa Alpha Sorority, Inc.", business: "The McLune Group LLC", cat: "Politics & Public Service", level: "Executive", tone: [150, 45] },
   { slug: "britton-smith", real: true, honoree: 2025, name: "Britton Smith", initials: "BS",
     headline: "National Deputy Chief of Staff, Kappa Alpha Psi Fraternity, Inc. · Senior Director, REFORM Alliance",
     school: "", city: "", st: "", cat: "Government & Public Policy", level: "Senior leader", tone: [210, 30] },

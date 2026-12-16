@@ -578,7 +578,7 @@ function vProfile(slug) {
         ${(p.media || []).length ? `<div class="panel"><div class="row-between"><h3>Photo story</h3>${p.media.length > 6 ? `<button class="linkbtn" data-tabgo="4">See all ${p.media.length} photos →</button>` : ""}</div>${HA.A.galleryHTML(p, 6)}</div>` : ""}
         ${(p.features || []).length ? `<div class="panel"><div class="row-between"><h3>Featured</h3>${p.features.length > 3 ? `<button class="linkbtn" data-tabgo="5">See all ${p.features.length} →</button>` : ""}</div>${HA.A.featHTML(p, 3)}</div>` : ""}
         <div class="panel"${(p.features || []).length ? " hidden" : ""}><h3>Featured</h3><div class="feat">
-          ${p.founder ? `<div class="onstage" style="position:relative;overflow:hidden"><img class="phimg" src="assets/img/chris-mic.jpg" alt="" loading="lazy"><span class="tag" style="align-self:flex-start;background:rgba(10,8,9,.7);position:relative;z-index:3">On stage</span><b style="text-shadow:0 2px 12px #000;position:relative;z-index:3">Hosting the 3rd Annual HBCU Achiever Awards</b></div>` : ""}
+          ${p.founder ? `<div class="onstage${p.stage ? " tall" : ""}" style="position:relative;overflow:hidden"><img class="phimg" src="${p.stage || "assets/img/chris-mic.jpg"}" alt="" loading="lazy"><span class="tag" style="align-self:flex-start;background:rgba(10,8,9,.7);position:relative;z-index:3">On stage</span><b style="text-shadow:0 2px 12px #000;position:relative;z-index:3">${esc(p.stageCap || "Hosting the 3rd Annual HBCU Achiever Awards")}</b></div>` : ""}
           ${p.honoree ? `<div style="background:linear-gradient(180deg,rgba(10,8,9,.2),rgba(10,8,9,.9)),url(assets/img/${p.honoree === 2026 ? "presentation" : "stage"}.jpg) 50% 30%/cover"><span class="tag w" style="align-self:flex-start">Award</span><b>${p.honoree} HBCU Achiever Awards honoree</b></div>` : ""}
           <div><span class="mono">Spotlight reel</span><b>${p.real ? "Video interview coming soon" : "Add a 60-second spotlight video"}</b></div>
           ${!p.founder && !p.honoree ? `<div><span class="mono">Article</span><b>Share a feature, interview or press mention</b></div>` : ""}
@@ -598,7 +598,7 @@ function vProfile(slug) {
     </div>
     <aside>
       <div class="panel"><h3>HBCU DNA</h3><div class="dna">
-        <div><span>Institution</span><b>${esc(p.school || "Pending verification")}</b></div>
+        ${p.school || !p.founder ? `<div><span>Institution</span><b>${esc(p.school || "Pending verification")}</b></div>` : `<div><span>Role</span><b>Co-founder, HBCU Achievers</b></div>`}
         <div><span>Affiliation</span><b>${esc(p.affiliation || (p.honoree ? "Honoree" : "—"))}</b></div>
         ${p.greek ? `<div><span>Organization</span><b>${esc(p.greek)}</b></div>` : ""}
         <div><span>Field</span><b>${esc(p.cat || "—")}</b></div>
