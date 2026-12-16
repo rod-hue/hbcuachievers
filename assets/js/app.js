@@ -545,7 +545,7 @@ function bindProfile(slug) {
 
 /* ---------- AWARDS ---------- */
 function vAwards() {
-  const h26 = P.filter(p => p.honoree === 2026), h25 = P.filter(p => p.honoree === 2025);
+  const h26 = P.filter(p => p.honoree === 2026), h25 = P.filter(p => p.honoree === 2025), h24 = P.filter(p => p.honoree === 2024);
   const hon = p => `<a class="hon rv" href="#/p/${p.slug}">${av(p, 88, true)}<div class="nm">${esc(p.name)}</div><div class="hd">${esc(p.headline)}</div><span class="tag w" style="align-self:flex-start">${p.honoree} Honoree</span></a>`;
   return `
 <section class="phead" style="padding-bottom:0"><div class="wrap">
@@ -566,8 +566,10 @@ function vAwards() {
   <div class="sec-head"><div><span class="kicker">Class of 2026 · 3rd Annual</span><h2 class="h2">September 17, 2026</h2></div><button class="btn btn-gold" data-recap>${I.play} Watch the recap</button></div>
   <div class="hon-wall">${h26.map(hon).join("")}</div>
   <a class="bk-strip" href="#/booklet"><img src="assets/booklet/2026/t01.jpg" alt=""><span><b>Read the 2026 program booklet</b><em>The full program, every honoree’s story and past classes, page by page.</em></span>${I.arrow}</a>
-  <div class="sec-head" style="margin-top:100px"><div><span class="kicker">Class of 2025</span><h2 class="h2">Kitchen + Kocktails, Washington, D.C.</h2></div><p class="lede">Thursday, September 25, 2025.</p></div>
+  <div class="sec-head" style="margin-top:100px"><div><span class="kicker">Class of 2025 · 2nd Annual</span><h2 class="h2">Kitchen + Kocktails, Washington, D.C.</h2></div><p class="lede">Thursday, September 25, 2025.</p></div>
   <div class="hon-wall">${h25.map(hon).join("")}</div>
+  ${h24.length ? `<div class="sec-head" style="margin-top:100px"><div><span class="kicker">Class of 2024 · 1st Annual</span><h2 class="h2">The inaugural class</h2></div><p class="lede">Where the HBCU Achiever Awards began.</p></div>
+  <div class="hon-wall">${h24.map(hon).join("")}</div>` : ""}
 </div></section>
 <section class="sec light"><div class="wrap">
   <div class="sec-head"><div><span class="kicker">Award categories</span><h2 class="h2">Eleven ways to <span class="it">be recognized.</span></h2></div><a class="btn btn-dark" href="#/nominate">Nominate an achiever ${I.arrow}</a></div>
