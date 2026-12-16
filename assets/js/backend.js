@@ -32,7 +32,8 @@ function toPerson(r, base = {}) {
     mentor: r.mentor, honoree: r.is_honoree ? (r.honoree_year || base.honoree || true) : base.honoree, member: r.membership_status === "active",
     claimed: !!r.user_id, tone: base.tone || [345 - (r.full_name || "").length * 7 % 90, 42],
     memberNo: r.member_no || base.memberNo, cardPhoto: r.card_photo_url || "", cardPos: r.card_pos || "50% 22%", cardTheme: r.card_theme || "crimson",
-    skills: r.skills?.length ? r.skills.map(x => [x, 0]) : base.skills, socials: r.socials || {}, linkedin: r.linkedin || ""
+    skills: r.skills?.length ? r.skills.map(x => [x, 0]) : base.skills, socials: r.socials || {}, linkedin: r.linkedin || "",
+    intro: r.intro_url ? { url: r.intro_url, poster: r.intro_poster || "", secs: r.intro_secs, kind: r.intro_kind || "file", vtt: r.intro_vtt || "" } : base.intro
   });
 }
 async function loadPublished() {

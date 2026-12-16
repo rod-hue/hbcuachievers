@@ -42,7 +42,7 @@ const loc = p => [p.city, p.st].filter(Boolean).join(", ");
 const aCard = p => `
 <a class="acard rv" href="#/p/${p.slug}">
   ${p.honoree ? `<span class="badge-hon">${p.honoree} Honoree</span>` : ""}
-  <div class="top">${av(p, 72, true)}<span class="go">${I.arrow}</span></div>
+  <div class="top"><span class="av-wrap">${av(p, 72, true)}${HA.I ? HA.I.dot(p) : ""}</span><span class="go">${I.arrow}</span></div>
   <div><div class="nm">${esc(p.name)} ${verified(p) ? seal() : ""}</div></div>
   <div class="hd">${esc(p.headline)}</div>
   <div class="ft">${p.school ? `<span class="tag">${esc(p.school)}</span>` : ""}${p.cat ? `<span class="tag">${esc(p.cat.split(" & ")[0])}</span>` : ""}${p.sample ? `<span class="sample-flag">Sample</span>` : ""}</div>
@@ -54,7 +54,7 @@ const yCard = p => {
 <div class="ycard" style="--h1:${h1};--h2:${h2}">
   <div class="cv" data-yr="${p.cls ? "’" + p.cls.slice(2) : p.honoree ? "’" + String(p.honoree).slice(2) : "HA"}"></div>
   <div class="bd">
-    ${av(p, 68, true)}
+    <span class="av-wrap">${av(p, 68, true)}${HA.I ? HA.I.dot(p) : ""}</span>
     <div>
       <div class="nm">${esc(p.name)} ${verified(p) ? seal() : ""}</div>
       <div class="hd">${esc(p.headline)}</div>
@@ -266,7 +266,7 @@ ${pricingBlock()}
 
 function heroCard(p, cls) {
   return `<a class="pcard ${cls}" href="#/p/${p.slug}">
-    <div class="ph"><img class="phimg" src="${p.photo}" alt="" loading="lazy"></div>
+    <div class="ph"><img class="phimg" src="${p.photo}" alt="" loading="lazy">${HA.I ? HA.I.dot(p) : ""}</div>
     <div class="bd"><div class="nm">${esc(p.name)} ${seal()}</div><div class="hd">${esc(p.headline)}</div>
     <div class="meta">${badgeLine(p)}${p.school ? `<span class="tag">${esc(p.school)}</span>` : ""}${p.mentor ? `<span class="tag ok">Open to mentor</span>` : ""}</div></div></a>`;
 }
@@ -449,7 +449,7 @@ function vProfile(slug) {
 <div class="cover" style="--h1:${h1};--h2:${h2}"><canvas id="coverCv"></canvas><div class="yr">${p.cls ? "’" + p.cls.slice(2) : esc(yr)}</div></div>
 <section style="padding-bottom:110px"><div class="wrap">
   <div class="prof-head">
-    ${av(p, 184, true, true)}
+    ${HA.I ? HA.I.avatar(av(p, 184, true, true), p) : av(p, 184, true, true)}
     <div class="who">
       <div class="nm">${esc(p.name)} ${verified(p) ? seal() : ""}</div>
       <div class="hd">${esc(p.headline)}</div>
@@ -460,6 +460,7 @@ function vProfile(slug) {
         ${badgeLine(p)}${p.sample ? `<span class="sample-flag">Sample profile</span>` : ""}
       </div>
       ${HA.A ? HA.A.linksHTML(p) : ""}
+      ${HA.I ? HA.I.button(p) : ""}
     </div>
     <div class="prof-acts">
       <button class="btn btn-gold" data-connect="${p.slug}">${I.plus} Connect</button>
@@ -481,6 +482,7 @@ function vProfile(slug) {
   <div class="prof-grid">
     <div>
       <div data-pane="0">
+        ${HA.I ? HA.I.meet(p) : ""}
         <div class="panel about-p"><h3>About</h3>${about.split(/\n\s*\n/).map(t => `<p>${esc(t.trim())}</p>`).join("")}</div>
         ${(p.media || []).length ? `<div class="panel"><div class="row-between"><h3>Photo story</h3>${p.media.length > 6 ? `<button class="linkbtn" data-tabgo="4">See all ${p.media.length} photos →</button>` : ""}</div>${HA.A.galleryHTML(p, 6)}</div>` : ""}
         ${(p.features || []).length ? `<div class="panel"><div class="row-between"><h3>Featured</h3>${p.features.length > 3 ? `<button class="linkbtn" data-tabgo="5">See all ${p.features.length} →</button>` : ""}</div>${HA.A.featHTML(p, 3)}</div>` : ""}

@@ -320,6 +320,7 @@ function vCard(parts) {
       <div class="cardstage-acts">
         <button class="btn btn-gold" data-cardpng="card" data-slug="${esc(p.slug)}">Download card</button>
         <button class="btn btn-ghost" data-cardpng="story" data-slug="${esc(p.slug)}">Story size (9:16)</button>
+        ${HA.I && HA.I.has(p) ? `<button class="btn btn-ghost" data-intro="${esc(p.slug)}">▶ Watch intro</button>` : ""}
         <button class="btn btn-ghost" data-cardlink="${esc(p.slug)}">${U().I.share} Share link</button>
       </div>
       <a class="cardstage-back" href="#/p/${esc(p.slug)}">See the full profile →</a>
@@ -374,6 +375,7 @@ function editor({ sb, me, uid, root, dirty, legacyCount, media: m0, features: f0
     legacy: Array.from({ length: legacyCount() }, () => ["", "x", ""]), honors: [], media: st.media
   });
   root.innerHTML = `
+  <div id="edIntro"></div>
   <div class="panel ed-card"><h3 class="h3">Your Achiever Card</h3><p class="note">The card people see when you share your page. Pick a photo and a finish, then drag the photo on the card to frame it. Keep your whole face and the top of your head inside the card.</p>
     <div class="ed-card-grid"><div id="edCard"></div>
       <div><div class="ed-lbl">Finish</div><div class="ed-themes">${Object.entries(THEMES).map(([k, t]) => `<button type="button" data-theme="${k}" style="--a:${t.a};--b:${t.b};--foil:${t.foil}" title="${t.name}"><i></i><span>${t.name}</span></button>`).join("")}</div>
@@ -423,6 +425,7 @@ function editor({ sb, me, uid, root, dirty, legacyCount, media: m0, features: f0
       <div class="ed-m-ctl"><button type="button" data-fup title="Move up">↑</button><button type="button" data-fdel title="Remove">×</button></div></div>`).join("") || `<div class="ed-empty">Nothing featured yet.</div>`;
   };
   const all = () => { drawCard(); drawPicks(); };
+  const intro = HA.I ? HA.I.editorPanel({ sb, uid, me, root: $("#edIntro"), dirty }) : null;
   drawMedia(); drawFeat(); all();
 
   root.addEventListener("click", e => {
@@ -464,7 +467,8 @@ function editor({ sb, me, uid, root, dirty, legacyCount, media: m0, features: f0
     fields: () => ({
       card_theme: st.theme, card_photo_url: st.photo, card_pos: st.pos,
       skills: st.skills.split(",").map(s => s.trim()).filter(Boolean).slice(0, 8),
-      socials: Object.fromEntries(Object.entries(st.socials).filter(([, v]) => v))
+      socials: Object.fromEntries(Object.entries(st.socials).filter(([, v]) => v)),
+      ...(intro ? intro.fields() : {})
     }),
     async save(pid) {
       const m = st.media.filter(x => x.url).map((x, i) => ({ profile_id: pid, url: x.url, caption: x.caption, year: x.year, w: x.w || null, h: x.h || null, position: i }));
