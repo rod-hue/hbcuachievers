@@ -24,7 +24,7 @@ jobs:
       - run: python tools/og/build.py
       - name: Commit changes
         run: |
-          git add -A og p card
+          git add -A og p card school class
           if git diff --cached --quiet; then echo "No preview changes"; exit 0; fi
           git -c user.name="hbcuachievers-bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Refresh profile link previews"
           git push

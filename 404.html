@@ -7,8 +7,8 @@
 <script>
 /* Profiles newer than the last preview build have no /p/<slug>/ page yet: send them to the app route. */
 (function () {
-  var m = location.pathname.match(/^\/(p|card)\/([a-z0-9-]+)\/?$/i);
-  location.replace(m ? "/#/" + m[1] + "/" + m[2].toLowerCase() : "/");
+  var m = location.pathname.match(/^\/(p|card|school)\/([a-z0-9-]+)\/?$/i), c = location.pathname.match(/^\/class\/([a-z0-9-]+)\/(\d{4})\/?$/i);
+  location.replace(c ? "/#/class/" + c[1].toLowerCase() + "/" + c[2] : m ? "/#/" + m[1] + "/" + m[2].toLowerCase() : "/");
 })();
 </script>
 <style>body{background:#0a0809;color:#f6f0e8;font:16px system-ui;display:grid;place-items:center;min-height:100vh;margin:0}a{color:#e9cf95}</style>

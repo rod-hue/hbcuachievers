@@ -454,7 +454,7 @@ function vProfile(slug) {
       <div class="nm">${esc(p.name)} ${verified(p) ? seal() : ""}</div>
       <div class="hd">${esc(p.headline)}</div>
       <div class="meta">
-        ${p.school ? `<span>${I.cap}${schoolLine(p)}</span>` : ""}
+        ${p.school ? `<span class="sch-link">${I.cap}${schoolLink(p)}</span>` : ""}
         ${loc(p) ? `<span>${I.pin}${esc(loc(p))}</span>` : ""}
         ${p.business ? `<span>${I.bag}${esc(p.business)}</span>` : ""}
         ${badgeLine(p)}${p.sample ? `<span class="sample-flag">Sample profile</span>` : ""}
@@ -615,10 +615,107 @@ function vSchools() {
 function renderSchools() {
   const q = ($("#sQ").value || "").toLowerCase(), st = $("#sSt").value;
   $("#schoolList").innerHTML = HA.schools.filter(s => (!q || (s.name + s.city).toLowerCase().includes(q)) && (!st || s.st === st)).map(s => {
-    const n = P.filter(p => p.school === s.name).length;
+    const n = membersOf(s).length;
     const mk = s.name.replace(/University|College|of|the|at|and|State|&/g, " ").trim().split(/\s+/).map(w => w[0]).join("").slice(0, 3);
-    return `<a class="school" href="#/whos-who?school=${encodeURIComponent(s.name)}"><span class="mk">${mk}</span><span><b>${esc(s.name)}</b><span>${esc(s.city)}, ${s.st}</span></span>${n ? `<em>${n}</em>` : ""}</a>`;
+    return `<a class="school" href="${schoolUrl(s)}"><span class="mk">${mk}</span><span><b>${esc(s.name)}</b><span>${esc(s.city)}, ${s.st}</span></span>${n ? `<em>${n}</em>` : ""}</a>`;
   }).join("");
+}
+
+/* ---------- SCHOOL + CLASS PAGES (classmates find each other) ---------- */
+const slugify = s => String(s || "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const schoolOf = name => {
+  if (!name) return null; const n = name.toLowerCase().trim();
+  return HA.schools.find(s => s.name.toLowerCase() === n) || HA.schools.find(s => s.name.toLowerCase().startsWith(n + " ") || n.startsWith(s.name.toLowerCase()));
+};
+const schoolBySlug = slug => HA.schools.find(s => slugify(s.name) === slug);
+const membersOf = s => P.filter(p => schoolOf(p.school) === s);
+const yearOf = p => /^\d{4}$/.test(p.cls || "") ? +p.cls : 0;
+const schoolUrl = s => `#/school/${slugify(s.name)}`;
+const classUrl = (s, y) => `#/class/${slugify(s.name)}/${y}`;
+const yy = y => "’" + String(y).slice(2);
+const NOW_YEAR = new Date().getFullYear();
+const shortName = s => s.name.replace(/ University$| College$/, "").replace(/^University of the /, "");
+/* profile header: school links to its page, class year to the class page */
+const schoolLink = p => {
+  const s = schoolOf(p.school); if (!s) return schoolLine(p);
+  const y = yearOf(p);
+  return `<a href="${schoolUrl(s)}">${esc(p.school)}</a>${y ? ` · <a href="${classUrl(s, y)}" title="Class of ${y}">${p.affiliation === "Student" ? "Class of " + y : yy(y)}</a>` : ""}`;
+};
+const nextReunion = y => { const gap = NOW_YEAR - y; if (gap < 1) return null; const n = Math.ceil(gap / 5) * 5; return [n, y + n]; };
+const classFinder = (s, y = "") => `
+  <form class="cls-find" data-find="${slugify(s.name)}">
+    <label><span>Find your class</span><input class="field" name="y" inputmode="numeric" maxlength="4" pattern="\\d{4}" placeholder="Year you graduated" value="${y}" required></label>
+    <button class="btn btn-gold">Go ${I.arrow}</button>
+  </form>`;
+
+function vSchool(slug) {
+  const s = schoolBySlug(slug);
+  if (!s) return `<section class="phead"><div class="wrap"><h1 class="h1">School not found.</h1><p class="lede"><a href="#/schools" style="color:var(--gold-2)">See every HBCU</a></p></div></section>`;
+  const ms = membersOf(s), years = {};
+  ms.forEach(p => { const y = yearOf(p); if (y) (years[y] = years[y] || []).push(p); });
+  const ys = Object.keys(years).map(Number).sort((a, b) => b - a);
+  const decades = [...new Set(ys.map(y => Math.floor(y / 10) * 10))];
+  const hon = ms.filter(p => p.honoree), mentors = ms.filter(p => p.mentor);
+  const sorted = [...ms].sort((a, b) => (yearOf(b) || 0) - (yearOf(a) || 0) || a.name.localeCompare(b.name));
+  return `
+<section class="phead cls-head"><div class="wrap">
+  <span class="kicker">HBCU · ${esc(s.city)}, ${esc(s.st)}</span>
+  <h1 class="h1">${esc(s.name)}</h1>
+  <p class="lede">${ms.length ? `${ms.length} ${ms.length === 1 ? "achiever" : "achievers"} from the yard so far.` : "Nobody from the yard has claimed a spot yet."} Pick your year to see who you walked with.</p>
+  ${classFinder(s)}
+</div></section>
+<section class="sec" style="padding-top:20px"><div class="wrap">
+  <div class="stats cls-stats"><div><b>${ms.length}</b><span>Achievers</span></div><div><b>${ys.length}</b><span>Classes represented</span></div><div><b>${hon.length}</b><span>Award honorees</span></div><div><b>${mentors.length}</b><span>Open to mentor</span></div></div>
+  ${ys.length ? `<div class="sec-head" style="margin-top:70px"><div><span class="kicker">The classes</span><h2 class="h2">Find your year.</h2></div><p class="lede">Every class with someone here. Tap a year to see your classmates.</p></div>
+  <div class="cls-decades">${decades.map(d => `<div class="cls-dec"><b>${d}s</b><div>${ys.filter(y => Math.floor(y / 10) * 10 === d).sort().map(y => `<a class="cls-chip" href="${classUrl(s, y)}">${yy(y)}<em>${years[y].length}</em></a>`).join("")}</div></div>`).join("")}</div>` : ""}
+  ${hon.length ? `<div class="sec-head" style="margin-top:80px"><div><span class="kicker">HBCU Achiever Awards</span><h2 class="h2">Honored from ${esc(shortName(s))}.</h2></div></div><div class="grid-cards">${hon.map(yCard).join("")}</div>` : ""}
+  <div class="sec-head" style="margin-top:80px"><div><span class="kicker">Everyone from the yard</span><h2 class="h2">${ms.length ? "All achievers" : "Be the first."}</h2></div>${ms.length ? `<a class="btn btn-ghost" href="#/whos-who?school=${encodeURIComponent(s.name)}">Filter in the Who's Who ${I.arrow}</a>` : ""}</div>
+  ${ms.length ? `<div class="grid-cards">${sorted.map(yCard).join("")}</div>` : `<div class="cls-empty"><div class="h3">Put ${esc(shortName(s))} on the map.</div><p>Claim your spot and your class page goes live for everyone you graduated with.</p><a class="btn btn-gold" href="#/join?school=${encodeURIComponent(s.name)}">Join from ${esc(shortName(s))} ${I.arrow}</a></div>`}
+</div></section>`;
+}
+
+function vClass(slug, year) {
+  const s = schoolBySlug(slug), y = +year;
+  if (!s || !(y >= 1865 && y <= NOW_YEAR + 6)) return vSchool(slug);
+  const ms = membersOf(s), mates = ms.filter(p => yearOf(p) === y).sort((a, b) => a.name.localeCompare(b.name));
+  const era = ms.filter(p => yearOf(p) && yearOf(p) !== y && Math.abs(yearOf(p) - y) <= 4).sort((a, b) => Math.abs(yearOf(a) - y) - Math.abs(yearOf(b) - y)).slice(0, 8);
+  const count = yr => ms.filter(p => yearOf(p) === yr).length;
+  const nav = [-3, -2, -1, 1, 2, 3].map(d => y + d).filter(v => v <= NOW_YEAR + 6);
+  const re = nextReunion(y), student = y > NOW_YEAR;
+  const mentors = mates.filter(p => p.mentor).length;
+  return `
+<section class="phead cls-head cls-year" data-yy="${yy(y)}"><div class="wrap">
+  <a class="cls-crumb" href="${schoolUrl(s)}">${I.cap} ${esc(s.name)}</a>
+  <h1 class="h1">Class of <span class="it gold-text">${y}</span></h1>
+  <p class="lede">${mates.length ? `${mates.length} ${mates.length === 1 ? "classmate is" : "classmates are"} here from ${esc(shortName(s))}, ${yy(y)}. Same yard, same years, same stories.` : `No one from ${esc(shortName(s))} ${yy(y)} has claimed a spot yet. Be the first, then bring your line, your band, your floor.`}</p>
+  <div class="cls-acts">
+    <button class="btn btn-gold" data-invite>${I.share} Invite your classmates</button>
+    <a class="btn btn-ghost" href="#/join?school=${encodeURIComponent(s.name)}&cls=${y}">${I.plus} I’m in the Class of ${y}</a>
+  </div>
+</div></section>
+<section class="sec" style="padding-top:20px"><div class="wrap">
+  <div class="stats cls-stats"><div><b>${mates.length}</b><span>Classmates here</span></div><div><b>${era.length}</b><span>Within four years</span></div><div><b>${mentors}</b><span>Open to mentor</span></div><div><b>${student ? y : re ? re[1] : NOW_YEAR}</b><span>${student ? "Graduation year" : re ? `Your ${re[0]}th reunion` : "Reunion year"}</span></div></div>
+  <nav class="cls-nav">${nav.map(v => `<a href="${classUrl(s, v)}" class="${count(v) ? "has" : ""}">${v < y ? "← " : ""}${yy(v)}${count(v) ? ` <em>${count(v)}</em>` : ""}${v > y ? " →" : ""}</a>`).join("")}</nav>
+  ${mates.length ? `<div class="grid-cards" style="margin-top:40px">${mates.map(yCard).join("")}</div>` : `
+  <div class="cls-empty"><div class="cls-big">${yy(y)}</div><div class="h3">Your class page is waiting.</div><p>Claim your spot and it goes live with your name on it. Then send this page to the group chat so your classmates can find you.</p>
+    <div class="cls-acts"><a class="btn btn-gold" href="#/join?school=${encodeURIComponent(s.name)}&cls=${y}">Claim your spot ${I.arrow}</a><button class="btn btn-ghost" data-invite>${I.share} Send to the group chat</button></div></div>`}
+  ${era.length ? `<div class="sec-head" style="margin-top:80px"><div><span class="kicker">Same yard, same era</span><h2 class="h2">You probably crossed paths.</h2></div><p class="lede">${esc(shortName(s))} achievers within four years of ${y}.</p></div><div class="grid-cards">${era.map(yCard).join("")}</div>` : ""}
+  <div class="cls-foot">${classFinder(s)}<a class="btn btn-ghost" href="${schoolUrl(s)}">All of ${esc(shortName(s))} ${I.arrow}</a></div>
+</div></section>`;
+}
+
+function bindSchoolPages(slug, year) {
+  const s = schoolBySlug(slug); if (!s) return;
+  document.title = (year ? `Class of ${year} · ` : "") + s.name + " · HBCU Achievers";
+  $$("[data-find]").forEach(f => f.addEventListener("submit", e => { e.preventDefault(); const y = +new FormData(f).get("y"); if (y >= 1865 && y <= NOW_YEAR + 6) location.hash = classUrl(s, y); }));
+  $$("[data-invite]").forEach(b => b.addEventListener("click", async () => {
+    /* classes with members have their own preview card; an empty class borrows the school's card */
+    const has = membersOf(s).some(p => yearOf(p) === +year);
+    const url = has ? `https://hbcuachievers.com/class/${slugify(s.name)}/${year}/` : `https://hbcuachievers.com/school/${slugify(s.name)}/?class=${year}`;
+    const text = `${s.name}, Class of ${year}: we’re building our class page on HBCU Achievers. Claim your spot so we can find each other.`;
+    if (navigator.share && matchMedia("(pointer:coarse)").matches) { try { await navigator.share({ title: `${shortName(s)} ${yy(year)} on HBCU Achievers`, text, url }); return; } catch (e) { if (e.name === "AbortError") return; } }
+    (navigator.clipboard ? navigator.clipboard.writeText(text + " " + url) : Promise.reject()).then(() => toast("Invite copied. Paste it in the group chat."), () => prompt("Copy this invite", text + " " + url));
+  }));
 }
 
 /* ---------- JOIN ---------- */
@@ -633,9 +730,9 @@ function vJoin(params) {
       <h3 class="h3" style="margin-bottom:22px">Your HBCU connection</h3>
       <div class="fgrid2">
         <label class="fl full">Full name<input class="field" name="name" required value="${claim ? esc(claim.name) : ""}" placeholder="Dr. Angela Williams"></label>
-        <label class="fl">HBCU<select class="field" name="school" required><option value="">Choose your HBCU</option>${HA.schools.map(s => `<option>${esc(s.name)}</option>`).join("")}</select></label>
+        <label class="fl">HBCU<select class="field" name="school" required><option value="">Choose your HBCU</option>${HA.schools.map(s => `<option${params.get("school") === s.name ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
         <label class="fl">Affiliation<select class="field" name="aff"><option>Alumnus / Alumna</option><option>Attended</option><option>Current student</option><option>Faculty / Staff</option></select></label>
-        <label class="fl">Class year (if applicable)<input class="field" name="cls" inputmode="numeric" maxlength="4" placeholder="2005"></label>
+        <label class="fl">Class year (if applicable)<input class="field" name="cls" inputmode="numeric" maxlength="4" placeholder="2005" value="${esc((params.get("cls") || "").replace(/\D/g, "").slice(0, 4))}"></label>
         <label class="fl">Organization (optional)<input class="field" name="greek" placeholder="Fraternity, sorority, band, team…"></label>
       </div>
     </div>
@@ -707,7 +804,7 @@ function vNominate() {
     <div class="fgrid2">
       <label class="fl">Nominee’s name<input class="field" name="nominee" required></label>
       <label class="fl">Award category<select class="field" name="award">${HA.awards.map(a => `<option>${a[0]}</option>`).join("")}</select></label>
-      <label class="fl">HBCU<select class="field" name="school"><option value="">Choose</option>${HA.schools.map(s => `<option>${esc(s.name)}</option>`).join("")}</select></label>
+      <label class="fl">HBCU<select class="field" name="school"><option value="">Choose</option>${HA.schools.map(s => `<option${params.get("school") === s.name ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
       <label class="fl">Current role<input class="field" name="role"></label>
       <label class="fl full">Why this person? (impact, accomplishments, sources)<textarea class="field" name="why" required style="min-height:160px"></textarea></label>
       <label class="fl">Your name<input class="field" name="by" required></label>
@@ -869,7 +966,8 @@ function route() {
     "": () => [vHome(), bindHome], "whos-who": () => [vWhosWho(params), bindWhosWho], p: () => [vProfile(parts[1]), () => bindProfile(parts[1])],
     awards: () => [vAwards()], businesses: () => [vBusinesses(), bindBiz], events: () => [vEvents()], schools: () => [vSchools(), bindSchools],
     join: () => [vJoin(params), bindJoin], nominate: () => [vNominate(), bindNominate], partners: () => [vPartners()], about: () => [vAbout()],
-    booklet: () => [vBooklet(params), () => bindBooklet(params)]
+    booklet: () => [vBooklet(params), () => bindBooklet(params)],
+    school: () => [vSchool(parts[1]), () => bindSchoolPages(parts[1])], class: () => [vClass(parts[1], parts[2]), () => bindSchoolPages(parts[1], parts[2])]
   };
   const ext = HA.ext && HA.ext[r];
   const [html, bind] = ext ? ext(parts, params) : (views[r] || views[""])();

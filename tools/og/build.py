@@ -304,7 +304,7 @@ def main():
     rows = fetch_profiles()
     photos, fbox = static_photos(), faces()
     noindex = 'content="noindex' in open(os.path.join(ROOT, "index.html")).read()
-    changed, live = 0, set()
+    changed, live, pics = 0, set(), {}
     for r in rows:
         if only and r["slug"] not in only: continue
         live.add(r["slug"])
@@ -312,6 +312,7 @@ def main():
         if src and not src.startswith("http") and not src.startswith("/"): src = "/" + src
         img = load_image(SITE + src if src.startswith("/") else src)
         face = fbox.get((src or "").split("/")[-1].split("?")[0])
+        pics[r["slug"]] = (img, face)
         buf = io.BytesIO(); render(r, img, face).save(buf, "JPEG", quality=86, optimize=True, progressive=True)
         jpg = buf.getvalue()
         changed += write_if_changed(f"og/{r['slug']}.jpg", jpg)
@@ -328,6 +329,9 @@ def main():
         d = os.path.join(ROOT, "og")
         for f in (os.listdir(d) if os.path.isdir(d) else []):
             if f.endswith(".jpg") and f[:-4] not in live: os.remove(os.path.join(d, f)); changed += 1
+    if not only:  # school and class pages
+        sys.path.insert(0, os.path.dirname(__file__)); import classes
+        changed += classes.build(sys.modules[__name__], rows, pics, noindex)
     print(f"{len(live)} profiles, {changed} files changed")
 
 

@@ -1044,3 +1044,36 @@ a.fc:hover,button.fc:hover{transform:translateY(-3px);border-color:var(--line-2)
 .ycard .av-wrap{position:relative;display:inline-block;flex-shrink:0;align-self:flex-start}
 .ycard .iv-dot{right:-6px;top:auto;bottom:-2px;width:26px;height:26px}
 .ycard .iv-dot svg{width:12px;height:12px}
+
+/* ---------- school + class pages ---------- */
+.sch-link a{color:inherit;border-bottom:1px solid rgba(201,163,90,.35);transition:color .2s,border-color .2s}.sch-link a:hover{color:var(--gold-2);border-color:var(--gold-2)}
+.cls-head .h1{max-width:16ch}
+.cls-year{overflow:hidden}
+.cls-year::after{content:attr(data-yy);position:absolute;right:-2vw;top:50%;transform:translateY(-46%);font:400 clamp(200px,34vw,520px)/.8 var(--f-d);letter-spacing:-.06em;color:transparent;-webkit-text-stroke:1px rgba(201,163,90,.22);pointer-events:none;z-index:0}
+.cls-year .wrap{position:relative;z-index:1}
+.cls-crumb{display:inline-flex;gap:9px;align-items:center;font:500 12px/1 var(--f-m);letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}.cls-crumb svg{width:16px;height:16px}.cls-crumb:hover{color:var(--gold-2)}
+.cls-year .h1{margin-top:18px}
+.cls-acts{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}.cls-acts svg{width:16px;height:16px}
+.cls-find{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:30px;max-width:520px}
+.cls-find label{flex:1;min-width:200px;display:flex;flex-direction:column;gap:8px}
+.cls-find label span{font:500 11px/1 var(--f-m);letter-spacing:.2em;text-transform:uppercase;color:var(--mute)}
+.cls-stats{margin-top:10px}
+.cls-decades{display:grid;gap:14px}
+.cls-dec{display:grid;grid-template-columns:90px 1fr;gap:18px;align-items:center;padding:16px 0;border-top:1px solid var(--line)}
+.cls-dec>b{font:400 28px/1 var(--f-d);color:var(--gold-2)}
+.cls-dec>div{display:flex;gap:10px;flex-wrap:wrap}
+.cls-chip{display:inline-flex;align-items:center;gap:9px;padding:10px 16px;border-radius:999px;border:1px solid var(--line-2);background:rgba(201,163,90,.05);font:500 20px/1 var(--f-d);transition:background .25s,transform .25s,border-color .25s}
+.cls-chip em{font:600 11px/1 var(--f-m);font-style:normal;color:var(--ink);background:var(--gold);border-radius:99px;padding:4px 7px}
+.cls-chip:hover{background:rgba(201,163,90,.14);border-color:var(--gold);transform:translateY(-2px)}
+.cls-nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:34px}
+.cls-nav a{padding:9px 14px;border-radius:999px;border:1px solid var(--line);color:var(--mute);font:500 14px/1 var(--f-m);transition:all .2s}
+.cls-nav a.has{color:var(--cream);border-color:var(--line-2)}
+.cls-nav a em{font-style:normal;color:var(--gold);margin-left:4px}
+.cls-nav a:hover{border-color:var(--gold);color:var(--gold-2)}
+.cls-empty{margin-top:40px;border:1px dashed var(--line-2);border-radius:var(--r-lg);padding:56px 32px;text-align:center;position:relative;overflow:hidden;background:radial-gradient(600px circle at 50% 0%,rgba(122,21,48,.35),transparent 60%)}
+.cls-empty .h3{color:var(--cream)}.cls-empty p{color:var(--mute);max-width:52ch;margin:10px auto 0}
+.cls-empty .cls-acts{justify-content:center}
+.cls-big{font:400 clamp(90px,14vw,160px)/.9 var(--f-d);letter-spacing:-.05em;color:transparent;-webkit-text-stroke:1px rgba(201,163,90,.55);margin-bottom:10px}
+.cls-foot{display:flex;gap:16px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;margin-top:90px;padding-top:40px;border-top:1px solid var(--line)}
+.cls-foot .cls-find{margin-top:0}
+@media (max-width:760px){.cls-dec{grid-template-columns:1fr;gap:10px}.cls-year::after{font-size:58vw;right:-6vw;top:62%;opacity:.7}.cls-find .btn{width:100%;justify-content:center}}
