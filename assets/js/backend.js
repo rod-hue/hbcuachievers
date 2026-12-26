@@ -11,7 +11,9 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const S = { user: null, me: null, roles: [], staff: false, admin: false };
 HA.session = S;
 
-const STAGES = [["identify", "Identify"], ["verify", "Verify"], ["catalog", "Catalog"], ["invite", "Invite"], ["approve", "Approve"], ["review", "Review"], ["publish", "Publish"]];
+const STAGES = [["identified", "Identified"], ["research", "Research Pending"], ["review", "Under Review"], ["verified", "Verified"], ["approved", "Approved for Invitation"], ["invited", "Invited"], ["accepted", "Accepted"], ["profile_submitted", "Profile Submitted"], ["profile_approved", "Profile Approved"], ["published", "Published"]];
+const ASIDE = [["followup", "Needs follow-up"], ["incomplete", "Incomplete"], ["unverified", "Could not verify"], ["declined", "Declined"], ["archived", "Archived"]];
+const stageAt = k => STAGES.findIndex(s => s[0] === k);
 const STATUS = { draft: ["Draft", "mute"], submitted: ["Submitted", "gold"], in_review: ["In review", "gold"], changes_requested: ["Changes requested", "wine"], approved: ["Approved", "ok"], published: ["Published", "ok"], rejected: ["Not approved", "wine"] };
 const pill = st => { const [t, c] = STATUS[st] || [st, "mute"]; return `<span class="pill pill-${c}">${t}</span>`; };
 const fmt = d => d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
@@ -27,9 +29,12 @@ function toPerson(r, base = {}) {
     id: r.id, slug: r.slug, real: true, name: r.full_name || base.name || "New member", initials: initials(r.full_name || base.name),
     photo: r.photo_url || base.photo || "", headline: r.headline || base.headline || "", about: r.about || base.about || "",
     school: r.school || base.school || "", affiliation: r.affiliation || base.affiliation, cls: r.class_year || base.cls || "",
-    greek: r.organization || base.greek || "", cat: r.category || base.cat, level: r.career_level || base.level,
+    greek: r.organization || base.greek || "", cat: HA.catName(r.category || base.cat), level: r.career_level || base.level,
     city: r.city || base.city || "", st: r.state || base.st || "", business: r.business || base.business || "", businessUrl: r.website || base.businessUrl || "",
     mentor: r.mentor, honoree: r.is_honoree ? (r.honoree_year || base.honoree || true) : base.honoree, member: r.membership_status === "active",
+    premium: r.membership_status === "active" && !!r.membership_expires && r.membership_expires >= new Date().toISOString().slice(0, 10), whosWho: r.whos_who || [], published: r.published_at,
+    cats: r.categories?.length ? r.categories.map(HA.catName) : [HA.catName(r.category || base.cat)].filter(Boolean), credentials: r.credentials || "", degree: r.degree || "", employer: r.employer || "", otherSchools: r.other_schools || [],
+    accomplishments: r.accomplishments || "", community: r.community || "", memberships: r.memberships || "", services: r.services || "", speaking: !!r.speaking, interests: r.interests || [], open: r.open_to_connect, lat: r.lat, lng: r.lng, showEmail: !!r.show_email,
     claimed: !!r.user_id, tone: base.tone || [345 - (r.full_name || "").length * 7 % 90, 42],
     memberNo: r.member_no || base.memberNo, cardPhoto: r.card_photo_url || "", cardPos: r.card_pos || "50% 22%", cardTheme: r.card_theme || "crimson",
     skills: r.skills?.length ? r.skills.map(x => [x, 0]) : base.skills, socials: r.socials || {}, linkedin: r.linkedin || "",
@@ -37,7 +42,11 @@ function toPerson(r, base = {}) {
   });
 }
 async function loadPublished() {
-  const { data, error } = await sb.from("profiles").select("*, legacy_entries(kind,title,detail,year,position), honors(title), profile_media(url,caption,year,w,h,position), profile_features(kind,title,outlet,url,image_url,date,blurb,position)").eq("status", "published");
+  const data = []; let error = null;
+  for (let at = 0; ; at += 500) {
+  const r = await sb.from("profiles").select("*, legacy_entries(kind,title,detail,year,position), honors(title), profile_media(url,caption,year,w,h,position), profile_features(kind,title,outlet,url,image_url,date,blurb,position)").eq("status", "published").order("created_at").order("id").range(at, at + 499);
+    if (r.error) { error = r.error; break; } data.push(...r.data); if (r.data.length < 500) break;
+  }
   if (error) throw error;
   const P = HA.people, by = U().bySlug;
   for (const r of data) {
@@ -47,7 +56,7 @@ async function loadPublished() {
     if (r.honors?.length) p.honors = r.honors.map(h => h.title);
     const byPos = (a, b) => a.position - b.position;
     p.media = (r.profile_media || []).sort(byPos); p.features = (r.profile_features || []).sort(byPos);
-    if (!base) { P.splice(P.findIndex(x => x.sample) >>> 0, 0, p); by[p.slug] = p; }
+    if (!base) { P.push(p); by[p.slug] = p; }
   }
 }
 async function loadMe() {
@@ -58,7 +67,8 @@ async function loadMe() {
       sb.from("profiles").select("*").eq("user_id", S.user.id).maybeSingle(),
       sb.from("user_roles").select("role").eq("user_id", S.user.id)
     ]);
-    S.me = me; S.roles = (roles || []).map(r => r.role);
+    S.me = me; if (me) { const { data: pv } = await sb.from("profile_private").select("editor_note,phone").eq("profile_id", me.id).maybeSingle(); me.editor_note = pv?.editor_note || ""; me.phone = pv?.phone || ""; }
+    S.roles = (roles || []).map(r => r.role);
     const meta = S.user.user_metadata || {};
     if (me && meta.pending_join && meta.pending_join.upd) {
       const pj = meta.pending_join, upd = Object.assign({}, pj.upd);
@@ -67,7 +77,7 @@ async function loadMe() {
       if (!error) {
         if (pj.claim) sb.from("nominations").insert({ nominee: upd.full_name || "", award: "Claim request", nominee_role: pj.claim, why: `Claim request for /p/${pj.claim} from ${S.user.email}`, nominator_name: upd.full_name || "", nominator_email: S.user.email });
         await sb.auth.updateUser({ data: { pending_join: null } });
-        const { data: fresh } = await sb.from("profiles").select("*").eq("id", me.id).maybeSingle(); S.me = fresh || me;
+        const { data: fresh } = await sb.from("profiles").select("*").eq("id", me.id).maybeSingle(); S.me = fresh ? { ...fresh, editor_note: me.editor_note, phone: me.phone } : me;
         setTimeout(() => { U().toast("Email confirmed. Your page is in review."); if (location.hash !== "#/me") location.hash = "#/me"; }, 400);
       }
     } else if (me && !me.full_name && meta.full_name) {
@@ -90,7 +100,7 @@ function paintNav() {
       <a href="#/me" role="menuitem">My profile dashboard</a>${S.me?.status === "published" ? `<a href="#/p/${esc(S.me.slug)}" role="menuitem">View my public page</a>` : ""}
       ${S.staff ? `<a href="#/desk" role="menuitem" class="acct-desk">Talent Desk <em>${S.admin ? "Admin" : S.roles[0]}</em></a>` : ""}
       <button data-signout role="menuitem">Sign out</button></div>`;
-    if (join) join.style.display = S.me?.membership_status === "active" || S.staff ? "none" : "";
+    if (join) join.style.display = "none";
   }
   cta.insertBefore(el, cta.firstChild);
   const dr = $("#drawer"); if (dr) { const a = document.createElement("a"); a.id = "dAcct"; a.href = S.user ? (S.staff ? "#/desk" : "#/me") : "#/login"; a.textContent = S.user ? (S.staff ? "Talent Desk" : "My profile") : "Sign in"; dr.insertBefore(a, dr.querySelector(".btn-gold")); }
@@ -103,7 +113,7 @@ document.addEventListener("click", e => {
 });
 
 HA.boot = async () => {
-  await Promise.all([loadPublished().catch(e => console.warn("profiles", e)), loadMe()]);
+  await Promise.all([loadPublished().catch(e => console.warn("profiles", e)), loadMe(), HA.F.load()]);
   // never await Supabase calls inside this callback (supabase-js auth lock deadlock): defer them
   sb.auth.onAuthStateChange((ev, session) => setTimeout(async () => {
     if ((ev === "SIGNED_IN" && session?.user?.id !== S.user?.id) || ev === "SIGNED_OUT") {
@@ -156,21 +166,22 @@ function vLogin() {
 /* ======================================================================
    Member dashboard  #/me/<tab>
    ====================================================================== */
-const ME_TABS = [["profile", "Profile builder"], ["activity", "Activity"], ["inbox", "Requests"], ["yearbook", "Yearbook"], ["membership", "Membership"]];
+const ME_TABS = [["profile", "Profile builder"], ["activity", "Activity"], ["network", "Network"], ["yearbook", "Yearbook"], ["business", "Business"], ["membership", "Membership"]];
 function vMe(parts) {
   if (!S.me) return [`<section class="phead"><div class="wrap"><h1 class="h2">Setting up your page…</h1><p class="lede">If this doesn’t change in a moment, refresh.</p></div></section>`, () => setTimeout(() => loadMe().then(U().route), 1200)];
+  if (parts[1] === "inbox") parts[1] = "network";
   const tab = ME_TABS.some(t => t[0] === parts[1]) ? parts[1] : "profile";
   const m = S.me, done = completeness(m);
   return [`
 <section class="dash-head"><div class="wrap dash-head-in">
-  <div class="dash-id">${photoEl(m, 84)}<div><span class="kicker">My profile</span><h1 class="h2">${esc(m.full_name || "Your name")}</h1><div class="dash-meta">${pill(m.status)}${m.verified ? '<span class="pill pill-ok">Verified</span>' : ""}${m.is_honoree ? `<span class="pill pill-gold">${m.honoree_year || ""} Honoree</span>` : ""}<span class="pill pill-mute">${memberLabel(m)}</span></div></div></div>
+  <div class="dash-id">${photoEl(m, 84)}<div><span class="kicker">My profile</span><h1 class="h2">${esc(m.full_name || "Your name")}</h1><div class="dash-meta">${pill(m.status)}${m.verified ? '<span class="pill pill-ok">Verified</span>' : ""}${m.is_honoree ? `<span class="pill pill-gold">${m.honoree_year || ""} Award Recipient</span>` : ""}${(m.whos_who || []).map(y => `<span class="pill pill-gold">${y === 2027 ? "Founding 1,000" : "Who's Who " + y}</span>`).join("")}<span class="pill pill-mute">${memberLabel(m)}</span></div></div></div>
   <div class="dash-ring" style="--p:${done.pct}"><b>${done.pct}%</b><small>complete</small></div>
 </div>
 ${m.status === "changes_requested" && m.editor_note ? `<div class="wrap"><div class="ed-note"><b>Note from the editors</b><p>${esc(m.editor_note)}</p></div></div>` : ""}
 <div class="wrap"><nav class="dtabs">${ME_TABS.map(([k, t]) => `<a href="#/me/${k}" class="${k === tab ? "on" : ""}">${t}</a>`).join("")}${S.staff ? '<a href="#/desk" class="to-desk">Talent Desk →</a>' : ""}</nav></div></section>
-<section class="dash-body"><div class="wrap" id="meBody"><div class="skel"></div></div></section>`, () => ({ profile: meProfile, activity: meActivity, inbox: meInbox, yearbook: meYearbook, membership: meMembership })[tab]($("#meBody"))];
+<section class="dash-body"><div class="wrap" id="meBody"><div class="skel"></div></div></section>`, () => ({ profile: meProfile, activity: meActivity, network: HA.meMore.network, yearbook: HA.meMore.yearbook, business: HA.meMore.business, membership: meMembership })[tab]($("#meBody"))];
 }
-const memberLabel = m => ({ active: "Member" + (m.membership_expires ? " · renews " + fmt(m.membership_expires) : ""), comped: "Complimentary", expired: "Membership expired", none: "Not yet a member" })[m.membership_status] || m.membership_status;
+const memberLabel = m => ({ active: "Premium" + (m.membership_expires ? " · renews " + fmt(m.membership_expires) : ""), comped: "Standard", expired: "Standard, Premium ended", none: "Standard" })[m.membership_status] || m.membership_status;
 const photoEl = (m, s) => `<div class="av" style="--s:${s}px;--h1:345;--h2:42">${esc(initials(m.full_name))}${m.photo_url ? `<img src="${esc(m.photo_url)}" alt="">` : ""}</div>`;
 function completeness(m, extra = {}) {
   const checks = [["Photo", m.photo_url], ["Name", m.full_name], ["Headline", m.headline], ["HBCU", m.school], ["Class year or affiliation", m.class_year || /Attended|Faculty/.test(m.affiliation)], ["Category", m.category], ["City", m.city], ["About (80+ characters)", (m.about || "").length >= 80], ["Legacy Line (2+ entries)", (extra.legacy ?? 2) >= 2]];
@@ -192,15 +203,18 @@ async function meProfile(box) {
   <div class="panel"><h3 class="h3">Photo &amp; identity</h3>
     <div class="photo-row">${photoEl(m, 96)}<div><label class="btn btn-ghost btn-sm" style="cursor:pointer">Upload a photo<input type="file" accept="image/*" id="pfPhoto" hidden></label><p class="note">A clear, professional headshot, JPG or PNG. You’ll frame it next so your whole head shows.</p></div></div>
     <div class="fgrid2">
-      <label class="fl full">Full name<input class="field" name="full_name" value="${esc(m.full_name)}" required></label>
+      <label class="fl">Full name<input class="field" name="full_name" value="${esc(m.full_name)}" required></label><label class="fl">Credentials<input class="field" name="credentials" value="${esc(m.credentials)}" maxlength="60" placeholder="Ph.D., CPA"></label>
       <label class="fl full">Headline<input class="field" name="headline" value="${esc(m.headline)}" maxlength="120" placeholder="Founder & CEO, Johnson Logistics Group"></label>
       <label class="fl">HBCU<select class="field" name="school"><option value="">Choose</option>${opt(HA.schools.map(s => s.name), m.school)}</select></label>
       <label class="fl">Affiliation<select class="field" name="affiliation">${opt(["Alumnus / Alumna", "Attended", "Current student", "Faculty / Staff", "Honoree"], m.affiliation)}</select></label>
       <label class="fl">Class year<input class="field" name="class_year" value="${esc(m.class_year)}" maxlength="4" inputmode="numeric"></label>
-      <label class="fl">Organization<input class="field" name="organization" value="${esc(m.organization)}" placeholder="Fraternity, sorority, band…"></label>
+      <label class="fl">Degree or area of study<input class="field" name="degree" value="${esc(m.degree)}"></label>
+      <label class="fl">Campus organization<input class="field" name="organization" value="${esc(m.organization)}" placeholder="Fraternity, sorority, band…"></label>
+      <label class="fl">Other HBCUs you attended<input class="field" name="other_schools" value="${esc((m.other_schools || []).join(", "))}" placeholder="Separate with commas"></label>
     </div></div>
   <div class="panel"><h3 class="h3">Work</h3><div class="fgrid2">
-      <label class="fl">Category<select class="field" name="category"><option value="">Choose</option>${opt(HA.categories, m.category)}</select></label>
+      <fieldset class="fl full catpick"><legend>Professional categories <small class="note">Choose every one that fits. The first is your main one.</small></legend>${HA.categories.map(c => `<label><input type="checkbox" name="cats" value="${esc(c)}"${(m.categories?.length ? m.categories : [m.category]).map(HA.catName).includes(c) ? " checked" : ""}><span>${esc(c)}</span></label>`).join("")}</fieldset>
+      <label class="fl">Employer<input class="field" name="employer" value="${esc(m.employer)}"></label>
       <label class="fl">Career level<select class="field" name="career_level"><option value="">Choose</option>${opt(HA.levels, m.career_level)}</select></label>
       <label class="fl">City<input class="field" name="city" value="${esc(m.city)}"></label>
       <label class="fl">State<input class="field" name="state" value="${esc(m.state)}" maxlength="2"></label>
@@ -208,18 +222,25 @@ async function meProfile(box) {
       <label class="fl">Website<input class="field" name="website" value="${esc(m.website)}" placeholder="https://"></label>
       <label class="fl full">LinkedIn<input class="field" name="linkedin" value="${esc(m.linkedin)}" placeholder="https://linkedin.com/in/…"></label>
       <label class="fl full">About<textarea class="field" name="about" rows="6" maxlength="1600" placeholder="What you do, who you serve and what you’re proud of.">${esc(m.about)}</textarea><small class="count-hint"><span id="aboutN">${(m.about || "").length}</span>/1600</small></label>
+      <label class="fl full">Professional accomplishments<textarea class="field" name="accomplishments" rows="4" maxlength="3000">${esc(m.accomplishments)}</textarea></label>
+      <label class="fl full">Leadership and professional memberships<textarea class="field" name="memberships" rows="3" maxlength="1500">${esc(m.memberships)}</textarea></label>
+      <label class="fl full">Community involvement and giving back<textarea class="field" name="community" rows="3" maxlength="1500">${esc(m.community)}</textarea></label>
+      <label class="fl full">Services you offer<textarea class="field" name="services" rows="3" maxlength="1500">${esc(m.services)}</textarea></label>
   </div></div>
   <div class="panel"><div class="row-between"><h3 class="h3">Legacy Line</h3><button type="button" class="btn btn-ghost btn-sm" id="legAdd">+ Add a milestone</button></div><p class="note">Your timeline, from campus to now. Drag order: top is earliest.</p><div id="legList" class="leg-list"></div></div>
   <div class="panel"><div class="row-between"><h3 class="h3">Honors &amp; awards</h3><button type="button" class="btn btn-ghost btn-sm" id="honAdd">+ Add an honor</button></div><div id="honList" class="leg-list"></div></div>
   <div id="pfMore"></div>
-  <div class="panel"><h3 class="h3">Privacy &amp; mentoring</h3>
+  <div class="panel"><h3 class="h3">Networking &amp; privacy</h3>
+    <label class="fl full">Networking interests<input class="field" name="interests" value="${esc((m.interests || []).join(", "))}" placeholder="Mentoring, Real estate investing, Public speaking"></label>
+    <label class="toggle fl full">Members may send me connection requests<input type="checkbox" name="open_to_connect"${m.open_to_connect !== false ? " checked" : ""}><i></i></label>
+    <label class="toggle fl full">I'm available for speaking engagements<input type="checkbox" name="speaking"${m.speaking ? " checked" : ""}><i></i></label>
     <label class="toggle fl full">I’m open to mentoring students and early-career professionals<input type="checkbox" name="mentor"${m.mentor ? " checked" : ""}><i></i></label>
     <label class="toggle fl full">Show my email to signed-in members<input type="checkbox" name="show_email"${m.show_email ? " checked" : ""}><i></i></label>
   </div>
   <div class="savebar"><span id="saveState" class="note">All changes saved</span><div style="display:flex;gap:10px"><button type="button" class="btn btn-ghost" id="pfSave">Save draft</button><button type="button" class="btn btn-gold" id="pfSubmit">${m.status === "published" ? "Submit changes for review" : "Submit for review"}</button></div></div>
 </form>
 <aside class="dash-side"><div class="mono" style="color:var(--gold);margin-bottom:12px">Live preview</div><div id="pfPrev"></div><div class="panel" id="pfChecklist" style="margin-top:16px"></div>
-  <div class="panel" style="margin-top:16px"><h4 class="h4">How publishing works</h4><ol class="mini-steps"><li class="${m.status !== "draft" ? "done" : "now"}">You build and submit</li><li class="${["in_review", "approved", "published"].includes(m.status) ? "done" : m.status === "submitted" ? "now" : ""}">Editors verify your HBCU tie and details</li><li class="${m.status === "published" ? "done" : m.status === "approved" ? "now" : ""}">Membership activates</li><li class="${m.status === "published" ? "done" : ""}">Your page goes live in the Who’s Who</li></ol></div></aside>
+  <div class="panel" style="margin-top:16px"><h4 class="h4">How publishing works</h4><ol class="mini-steps"><li class="${m.status !== "draft" ? "done" : "now"}">You build and submit</li><li class="${["in_review", "approved", "published"].includes(m.status) ? "done" : m.status === "submitted" ? "now" : ""}">Editors verify your HBCU tie and details</li><li class="${m.status === "published" ? "done" : ""}">Your page goes live in the directory</li></ol></div></aside>
 </div>`;
   let legacy = (leg || []).map(x => ({ ...x })), honors = (hon || []).map(x => ({ ...x }));
   const f = $("#pf");
@@ -231,21 +252,23 @@ async function meProfile(box) {
   drawLeg(); drawHon(); bindList("#legList", () => legacy, drawLeg); bindList("#honList", () => honors, drawHon);
   $("#legAdd").onclick = () => { legacy.push({ kind: "", title: "", detail: "", year: "" }); drawLeg(); $("#legList .leg-row:last-child input:nth-child(3)").focus(); };
   $("#honAdd").onclick = () => { honors.push({ title: "", year: "" }); drawHon(); $("#honList .leg-row:last-child input").focus(); };
-  const vals = () => { const d = Object.fromEntries(new FormData(f)); d.mentor = f.mentor.checked; d.show_email = f.show_email.checked; d.state = (d.state || "").toUpperCase(); return d; };
+  const vals = () => { const fd = new FormData(f), d = Object.fromEntries(fd), list = v => (v || "").split(",").map(x => x.trim()).filter(Boolean); d.categories = fd.getAll("cats"); delete d.cats; const main = HA.catName(S.me.category); if (d.categories.includes(main)) d.categories = [main, ...d.categories.filter(x => x !== main)]; d.category = d.categories[0] || ""; d.other_schools = list(d.other_schools); d.interests = list(d.interests).slice(0, 12); d.open_to_connect = f.open_to_connect.checked; d.speaking = f.speaking.checked; d.mentor = f.mentor.checked; d.show_email = f.show_email.checked; d.state = (d.state || "").toUpperCase(); return d; };
+  let more;
   const preview = () => {
     const d = { ...S.me, ...vals() }, c = completeness(d, { legacy: legacy.filter(l => l.title).length });
     $("#pfPrev").innerHTML = U().yCard(toPerson({ ...d, status: "published" }, { tone: [345, 42] }));
-    typeof more !== "undefined" && more.refresh(d);
+    more && more.refresh(d);
     $("#pfChecklist").innerHTML = `<h4 class="h4">${c.pct}% complete</h4><div class="pbar"><i style="width:${c.pct}%"></i></div>${c.miss.length ? `<ul class="todo">${c.miss.map(x => `<li>${x}</li>`).join("")}</ul>` : `<p class="note" style="color:var(--ok)">Everything the editors need is here.</p>`}`;
     $(".dash-ring")?.style.setProperty("--p", c.pct); const b = $(".dash-ring b"); if (b) b.textContent = c.pct + "%";
     $("#aboutN").textContent = (f.about.value || "").length;
   };
-  const more = HA.A.editor({ sb, me: S.me, uid: S.user.id, root: $("#pfMore"), dirty: () => dirty(), legacyCount: () => legacy.filter(l => l.title).length, media: med, features: fea });
+  more = HA.A.editor({ sb, me: S.me, uid: S.user.id, root: $("#pfMore"), dirty: () => dirty(), legacyCount: () => legacy.filter(l => l.title).length, media: med, features: fea });
   let t; const dirty = () => { $("#saveState").textContent = "Unsaved changes"; preview(); clearTimeout(t); t = setTimeout(() => save(), 1800); };
   f.addEventListener("input", dirty); f.addEventListener("change", dirty);
   async function save(status) {
     clearTimeout(t); $("#saveState").textContent = "Saving…";
-    const d = Object.assign(vals(), more.fields()); if (status) d.status = status;
+    const d = Object.assign(vals(), more.fields()); if (status) { d.status = status; d.consent_publish = new Date().toISOString(); }
+    if (d.city && d.state && (d.city !== S.me.city || d.state !== S.me.state || S.me.lat == null)) { const pt = await HA.F.geo.city(d.city, d.state).catch(() => null); d.lat = pt ? pt.lat : null; d.lng = pt ? pt.lng : null; }
     const { data, error } = await sb.from("profiles").update(d).eq("id", S.me.id).select().single();
     if (error) { $("#saveState").textContent = "Couldn’t save"; return fail(error, "Save failed"); }
     const clean = legacy.filter(l => l.title.trim()).map((l, i) => ({ profile_id: S.me.id, kind: l.kind, title: l.title, detail: l.detail, year: l.year, position: i }));
@@ -253,7 +276,7 @@ async function meProfile(box) {
     await sb.from("legacy_entries").delete().eq("profile_id", S.me.id); if (clean.length) await sb.from("legacy_entries").insert(clean);
     await sb.from("honors").delete().eq("profile_id", S.me.id); if (ch.length) await sb.from("honors").insert(ch);
     try { await more.save(S.me.id); } catch (er) { $("#saveState").textContent = "Couldn’t save photos or features"; return fail(er, "Save failed"); }
-    S.me = data; $("#saveState").textContent = "All changes saved · " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    S.me = { ...data, editor_note: S.me.editor_note, phone: S.me.phone }; $("#saveState").textContent = "All changes saved · " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     return true;
   }
   $("#pfSave").onclick = () => save().then(ok => ok && U().toast("Draft saved"));
@@ -326,48 +349,30 @@ async function meActivity(box) {
 <div class="panel"><div class="row-between"><h3 class="h3">Last 30 days</h3><span class="legend"><i class="lg-v"></i>Views <i class="lg-s"></i>Search appearances</span></div>
   <div class="bars">${days.map(d => `<div class="bar" title="${d.d}: ${d.v} views, ${d.s} searches"><i class="b-s" style="height:${d.s / max * 100}%"></i><i class="b-v" style="height:${d.v / max * 100}%"></i></div>`).join("")}</div>
   ${S.me.status !== "published" ? `<p class="note" style="margin-top:14px">Views and search appearances start counting the day your page is published.</p>` : ""}</div>
-<div class="panel"><h3 class="h3">Grow your reach</h3><ul class="tips">${completeness(S.me).miss.map(m => `<li>Add your <b>${m.toLowerCase()}</b>. Complete pages show up in more searches.</li>`).join("")}<li>Share your page on LinkedIn with your Achiever Card.</li><li>Turn on mentoring. Mentors get a badge and appear in the mentor filter.</li></ul></div>`;
+<div class="panel"><h3 class="h3">Grow your reach</h3><ul class="tips">${completeness(S.me).miss.map(m => `<li>Add your <b>${m.toLowerCase()}</b>. </li>`).join("")}<li>Share your page on LinkedIn with your Achiever Card.</li><li>Turn on mentoring to appear in the mentor filter.</li></ul></div>`;
 }
 
-async function meInbox(box) {
-  const pid = S.me.id;
-  const { data } = await sb.from("connections").select("*, from:requester(full_name,headline,slug,photo_url), to:addressee(full_name,headline,slug,photo_url)").or(`requester.eq.${pid},addressee.eq.${pid}`).order("created_at", { ascending: false });
-  const inc = (data || []).filter(c => c.addressee === pid), out = (data || []).filter(c => c.requester === pid);
-  const row = (c, other, mine) => `<div class="req"><div class="req-who">${photoEl(other, 46)}<div><b><a href="#/p/${esc(other.slug)}">${esc(other.full_name)}</a></b><small>${esc(other.headline)}</small></div></div>
-    <div class="req-body"><span class="pill pill-${c.kind === "mentorship" ? "gold" : "mute"}">${c.kind === "mentorship" ? "Mentorship" : c.kind === "message" ? "Message" : "Connect"}</span>${c.message ? `<p>“${esc(c.message)}”</p>` : ""}<small>${ago(c.created_at)} ago</small></div>
-    <div class="req-act">${!mine && c.status === "pending" ? `<button class="btn btn-gold btn-sm" data-acc="${c.id}">Accept</button><button class="btn btn-ghost btn-sm" data-dec="${c.id}">Decline</button>` : `<span class="pill pill-${c.status === "accepted" ? "ok" : "mute"}">${c.status}</span>`}</div></div>`;
-  box.innerHTML = `<div class="panel"><h3 class="h3">Received</h3>${inc.map(c => row(c, c.from, false)).join("") || `<p class="empty-sm">No requests yet. When someone asks to connect or for mentorship, it lands here.</p>`}</div>
-  <div class="panel"><h3 class="h3">Sent</h3>${out.map(c => row(c, c.to, true)).join("") || `<p class="empty-sm">Nothing sent yet. Find people in the <a href="#/whos-who">Who’s Who</a>.</p>`}</div>`;
-  box.onclick = async e => { const a = e.target.closest("[data-acc],[data-dec]"); if (!a) return;
-    const { error } = await sb.from("connections").update({ status: a.dataset.acc ? "accepted" : "declined" }).eq("id", a.dataset.acc || a.dataset.dec); error ? fail(error) : meInbox(box); };
-}
-async function meYearbook(box) {
-  const { data } = await sb.from("yearbook_signatures").select("*").eq("profile_id", S.me.id).order("created_at", { ascending: false });
-  box.innerHTML = `<div class="panel"><h3 class="h3">Your yearbook</h3><p class="note" style="margin-bottom:16px">Signatures appear on your page once you approve them.</p>${(data || []).map(s => `<div class="req"><div class="req-body" style="flex:1"><p style="font:italic 400 19px/1.5 var(--f-d)">“${esc(s.body)}”</p><small>${esc(s.author_name)} · ${ago(s.created_at)} ago</small></div><div class="req-act">${s.status === "pending" ? `<button class="btn btn-gold btn-sm" data-ok="${s.id}">Show on my page</button><button class="btn btn-ghost btn-sm" data-hide="${s.id}">Hide</button>` : `<span class="pill pill-${s.status === "approved" ? "ok" : "mute"}">${s.status === "approved" ? "On your page" : "Hidden"}</span>${s.status === "approved" ? `<button class="linkish" data-hide="${s.id}">Hide</button>` : `<button class="linkish" data-ok="${s.id}">Show</button>`}`}</div></div>`).join("") || `<p class="empty-sm">No signatures yet.</p>`}</div>`;
-  box.onclick = async e => { const a = e.target.closest("[data-ok],[data-hide]"); if (!a) return; await sb.from("yearbook_signatures").update({ status: a.dataset.ok ? "approved" : "hidden" }).eq("id", a.dataset.ok || a.dataset.hide); meYearbook(box); };
-}
 function meMembership(box) {
-  const m = S.me, active = ["active", "comped"].includes(m.membership_status);
-  box.innerHTML = `<div class="dash-grid"><div class="dash-main"><div class="panel plan-card ${active ? "is-on" : ""}"><span class="kicker">Achiever Profile</span><div class="row-between"><h3 class="h2" style="margin:6px 0">${active ? (m.membership_status === "comped" ? "Complimentary" : "Active") : "$100 <small>/ year</small>"}</h3>${active ? '<span class="pill pill-ok">Active</span>' : ""}</div>
-    <ul class="ticks"><li>Verified page in the Who’s Who</li><li>Gold seal, Legacy Line and Yearbook</li><li>Profile views and search insights</li><li>Connect and mentorship requests</li><li>Business listing in the directory</li><li>Achiever Card to share anywhere</li></ul>
-    ${active ? `<p class="note">${m.membership_expires ? "Renews " + fmt(m.membership_expires) : m.membership_status === "comped" ? "Honorees receive a complimentary year." : ""}</p>` : `<button class="btn btn-gold" id="payBtn" style="margin-top:12px">Activate membership · $100</button><p class="note" style="margin-top:10px">Secure checkout. You’re only charged once the editors approve your page.</p>`}</div></div>
-    <aside class="dash-side"><div class="panel"><h4 class="h4">Always free</h4><p class="note">Being honored, nominated or listed by our research team never requires payment. Awards are decided independently of membership and sponsorship.</p></div></aside></div>`;
-  $("#payBtn") && ($("#payBtn").onclick = () => { U().toast(CFG.checkout ? "Opening secure checkout…" : "Checkout opens at launch. We’ll email your payment link after approval."); if (CFG.checkout) location.href = CFG.checkout + "?prefilled_email=" + encodeURIComponent(S.user.email) + "&client_reference_id=" + S.me.id; });
+  const m = S.me, F = HA.F, today = new Date().toISOString().slice(0, 10), on = m.membership_status === "active" && m.membership_expires >= today, st = F.D.settings.premium;
+  box.innerHTML = `<div class="dash-grid"><div class="dash-main"><div class="panel plan-card is-on"><span class="kicker">Your membership</span><div class="row-between"><h3 class="h2" style="margin:6px 0">${on ? "Premium" : "Standard"}</h3><span class="pill pill-ok">Active</span></div><p>${on ? `Your Premium membership runs through ${fmt(m.membership_expires + "T12:00:00")}.` : "Standard membership is free. Your profile, directory listing, connections and messages are all included."}</p>${on && st.portal_url ? `<a class="btn btn-ghost btn-sm" style="margin-top:12px" href="${esc(st.portal_url)}" target="_blank" rel="noopener">Manage or cancel</a>` : ""}</div>
+    ${on ? "" : `<div class="panel"><h3 class="h3">Premium, ${F.price()} a year</h3><ul class="ticks"><li>First in the searches you match, in fair rotation with other Premium members</li><li>A turn in the rotating features on the homepage, HBCU, city and profession pages</li><li>Stronger promotion for your business and services</li><li>A count of how often you were featured</li></ul><div style="margin-top:16px">${st.checkout_url ? `<button class="btn btn-gold" data-buy>Become a Premium member</button><p class="note" style="margin-top:8px">Renews yearly at ${F.price()} until you cancel.</p>` : `<button class="btn btn-gold" data-ask-form="premium">Tell me when Premium opens</button><p class="note" style="margin-top:8px">Online checkout is not open yet.</p>`}</div></div>`}</div>
+    <aside class="dash-side"><div class="panel"><h4 class="h4">What Premium does not do</h4><p class="note">Premium is paid visibility. It is not an award, it does not affect Who's Who selection, and any recognition you have earned stays on your profile if Premium ends.</p></div></aside></div>`;
 }
 
 /* ======================================================================
    Talent Desk (staff)  #/desk/<tab>
    ====================================================================== */
 const DESK_TABS = [["overview", "Overview"], ["pipeline", "Discovery pipeline"], ["review", "Review queue"], ["nominations", "Nominations"], ["people", "All profiles"], ["events", "Events"], ["team", "Team"], ["log", "Activity log"]];
+const deskTabs = () => { const x = Object.entries(HA.deskMore), g = k => [k, HA.deskMore[k][0], HA.deskMore[k][2]]; const base = DESK_TABS.filter(t => !["events", "team", "log"].includes(t[0])); return [...base.slice(0, 2), g("selections"), ...base.slice(2), ...["inbox", "tour"].map(g), ["events", "Events"], ...["businesses", "institutions", "yearbook", "sponsors", "premium", "settings"].map(g), ["team", "Team", ["admin"]], ["log", "Activity log"]].filter(t => !t[2] || S.admin || t[2].some(r => S.roles.includes(r))); };
 function vDesk(parts) {
   if (!S.staff) return [`<section class="phead"><div class="wrap"><span class="kicker">Talent Desk</span><h1 class="h2">Staff only.</h1><p class="lede">This area is for the HBCU Achievers selection team. If you should have access, ask an admin to add your email under Team.</p><a class="btn btn-gold" href="#/me" style="margin-top:20px">Go to my profile</a></div></section>`, () => {}];
-  const tab = DESK_TABS.some(t => t[0] === parts[1]) ? parts[1] : "overview";
+  const TABS = deskTabs(), tab = TABS.some(t => t[0] === parts[1]) ? parts[1] : "overview";
   return [`
 <section class="desk-head"><div class="wrap"><div class="row-between"><div><span class="kicker">Talent Desk · ${S.admin ? "Admin" : esc(S.roles[0])}</span><h1 class="h2">Selection &amp; publishing</h1></div><div style="display:flex;gap:10px"><button class="btn btn-ghost btn-sm" data-newcand>+ New candidate</button><a class="btn btn-gold btn-sm" href="#/desk/review">Review queue</a></div></div>
-<nav class="dtabs">${DESK_TABS.filter(t => t[0] !== "team" || S.admin).map(([k, t]) => `<a href="#/desk/${k}" class="${k === tab ? "on" : ""}">${t}<em data-badge="${k}"></em></a>`).join("")}</nav></div></section>
+<nav class="dtabs wrapd">${TABS.map(([k, t]) => `<a href="#/desk/${k}" class="${k === tab ? "on" : ""}">${t}<em data-badge="${k}"></em></a>`).join("")}</nav></div></section>
 <section class="dash-body"><div class="wrap" id="deskBody"><div class="skel"></div></div></section>`, () => {
-    ({ overview: dOverview, pipeline: dPipeline, review: dReview, nominations: dNoms, people: dPeople, events: dEvents, team: dTeam, log: dLog })[tab]($("#deskBody"), parts);
-    sb.rpc("desk_stats").then(({ data }) => { if (!data) return; const b = { review: data.review, nominations: data.nominations_new }; $$("[data-badge]").forEach(e => { const n = b[e.dataset.badge]; e.textContent = n ? n : ""; }); });
+    (({ overview: dOverview, pipeline: dPipeline, review: dReview, nominations: dNoms, people: dPeople, events: dEvents, team: dTeam, log: dLog })[tab] || HA.deskMore[tab][1])($("#deskBody"), parts);
+    sb.rpc("desk_stats").then(({ data }) => { if (!data) return; const b = { review: data.review, nominations: data.nominations_new, inbox: (data.inquiries_new || 0) + (data.reports_open || 0), businesses: data.businesses_pending }; $$("[data-badge]").forEach(e => { const n = b[e.dataset.badge]; e.textContent = n ? n : ""; }); });
   }];
 }
 async function dOverview(box) {
@@ -377,7 +382,7 @@ async function dOverview(box) {
     sb.from("audit_log").select("*").order("created_at", { ascending: false }).limit(8)]);
   const s = st || {}, stg = s.stages || {};
   box.innerHTML = `
-<div class="kpis">${[["Published profiles", s.published], ["Waiting for review", s.review], ["Paying + comped members", s.members], ["Candidates in pipeline", s.candidates], ["New nominations", s.nominations_new]].map(([k, v]) => `<div class="kpi"><small>${k}</small><b>${v ?? 0}</b></div>`).join("")}</div>
+<div class="kpis kp-many">${[["Published profiles", s.published], ["Registered accounts", s.registered], ["Waiting for review", s.review], ["Premium members", s.premium], ["Renewing in 30 days", s.renewals], ["Candidates", s.candidates], ["Who's Who honorees", s.whos_who], ["Award recipients", s.honorees], ["New nominations", s.nominations_new], ["HBCUs represented", s.schools], ["Businesses", s.businesses], ["Sponsors", s.sponsors], ["Tour interest", s.tour_interest], ["Profile views, 30 days", s.views_30d], ["Connection requests", s.connections], ["Messages sent", s.messages]].map(([k, v]) => `<div class="kpi"><small>${k}</small><b>${v ?? 0}</b></div>`).join("")}</div>
 <div class="panel"><div class="row-between"><h3 class="h3">Discovery funnel</h3><a class="linkish" href="#/desk/pipeline">Open pipeline →</a></div><div class="funnel">${STAGES.map(([k, t], i) => `<a href="#/desk/pipeline" class="fstep"><small>${i + 1}</small><b>${stg[k] || 0}</b><span>${t}</span></a>`).join("")}</div></div>
 <div class="dash-grid2">
   <div class="panel"><div class="row-between"><h3 class="h3">Up for review</h3><a class="linkish" href="#/desk/review">All →</a></div>${(rv || []).map(p => `<a class="mini-row" href="#/desk/review/${p.id}">${photoEl(p, 40)}<div><b>${esc(p.full_name || "Unnamed")}</b><small>${esc(p.headline || p.school || "")}</small></div><span>${ago(p.submitted_at)}</span></a>`).join("") || '<p class="empty-sm">Queue is clear.</p>'}</div>
@@ -389,13 +394,14 @@ const logRows = lg => (lg || []).map(l => `<div class="log-row"><span class="mon
 
 /* ----- pipeline (kanban) ----- */
 async function dPipeline(box) {
+  if (!box.dataset.p) { box.dataset.p = 1; box.innerHTML = '<div class="skel"></div>'; } else { const n = box.cloneNode(false); box.replaceWith(n); box = n; }
   const { data, error } = await sb.from("candidates").select("*").order("updated_at", { ascending: false });
   if (error) return fail(error);
   const q = sessionStorage.getItem("ha-pq") || "";
   const draw = () => {
     const term = $("#pq")?.value.toLowerCase() ?? q.toLowerCase();
     const list = data.filter(c => !term || [c.full_name, c.school, c.city, c.category, c.role_title].join(" ").toLowerCase().includes(term));
-    $("#kanban").innerHTML = STAGES.map(([k, t], i) => { const cs = list.filter(c => c.stage === k); return `<div class="kcol" data-stage="${k}"><div class="khead"><small>${i + 1}</small><b>${t}</b><span>${cs.length}</span></div><div class="kdrop">${cs.map(c => `<article class="kcard" draggable="true" data-id="${c.id}"><b>${esc(c.full_name)}</b><small>${esc(c.role_title || "")}</small><div class="kmeta">${c.school ? `<span>${esc(shortSchool(c.school))}</span>` : ""}${c.city ? `<span>${esc(c.city)}${c.state ? ", " + esc(c.state) : ""}</span>` : ""}</div>${c.category ? `<em>${esc(c.category)}</em>` : ""}</article>`).join("")}</div></div>`; }).join("");
+    $("#kanban").innerHTML = [...STAGES, ...ASIDE.filter(a => list.some(c => c.stage === a[0]))].map(([k, t], i) => { const cs = list.filter(c => c.stage === k); return `<div class="kcol" data-stage="${k}"><div class="khead">${i < STAGES.length ? `<small>${i + 1}</small>` : ""}<b>${t}</b><span>${cs.length}</span></div><div class="kdrop">${cs.map(c => `<article class="kcard" draggable="true" data-id="${c.id}"><b>${esc(c.full_name)}</b><small>${esc(c.role_title || "")}</small><div class="kmeta">${c.school ? `<span>${esc(shortSchool(c.school))}</span>` : ""}${c.city ? `<span>${esc(c.city)}${c.state ? ", " + esc(c.state) : ""}</span>` : ""}</div>${c.category ? `<em>${esc(c.category)}</em>` : ""}</article>`).join("")}</div></div>`; }).join("");
   };
   box.innerHTML = `<div class="row-between" style="margin-bottom:18px"><input class="field" id="pq" placeholder="Filter candidates by name, school, city, category" value="${esc(q)}" style="max-width:440px"><p class="note">Drag a card to move it through the process. Click to open.</p></div><div class="kanban" id="kanban"></div>`;
   draw(); $("#pq").oninput = e => { sessionStorage.setItem("ha-pq", e.target.value); draw(); };
@@ -404,7 +410,7 @@ async function dPipeline(box) {
   box.addEventListener("dragend", e => e.target.closest(".kcard")?.classList.remove("drag"));
   box.addEventListener("dragover", e => { const col = e.target.closest(".kcol"); if (col) { e.preventDefault(); $$(".kcol").forEach(k => k.classList.toggle("over", k === col)); } });
   box.addEventListener("drop", async e => { const col = e.target.closest(".kcol"); $$(".kcol").forEach(k => k.classList.remove("over")); if (!col || !drag) return; e.preventDefault();
-    const c = data.find(x => x.id === drag); if (c.stage === col.dataset.stage) return; const from = c.stage; c.stage = col.dataset.stage; draw();
+    const c = data.find(x => x.id === drag); if (c.stage === col.dataset.stage) return; if (stageAt(col.dataset.stage) >= 3 && !c.sources && !c.verified_facts && c.origin !== "registration") return U().toast("Add a source or a confirmed fact first"); const from = c.stage; c.stage = col.dataset.stage; draw();
     const { error } = await sb.from("candidates").update({ stage: c.stage }).eq("id", c.id); if (error) { c.stage = from; draw(); return fail(error); }
     log("Moved candidate", c.full_name, { from, to: c.stage }); });
   box.addEventListener("click", e => { const c = e.target.closest(".kcard"); if (c) candidateSheet(data.find(x => x.id === c.dataset.id), () => dPipeline(box)); });
@@ -421,10 +427,10 @@ function sheet(html, onBind) {
   onBind && onBind(d, close); return close;
 }
 function candidateSheet(c, after) {
-  const isNew = !c; c = c || { stage: "identify" };
+  const isNew = !c; c = c || { stage: "identified", recognition: "whos_who" };
   const opt = (list, v) => list.map(o => `<option${o === v ? " selected" : ""}>${esc(o)}</option>`).join("");
   sheet(`<span class="kicker">${isNew ? "New candidate" : "Candidate"}</span><h2 class="h2" style="margin:6px 0 18px">${isNew ? "Add someone to research" : esc(c.full_name)}</h2>
-  ${isNew ? "" : `<div class="stage-track">${STAGES.map(([k, t], i) => `<button type="button" data-stage="${k}" class="${k === c.stage ? "on" : STAGES.findIndex(s => s[0] === c.stage) > i ? "done" : ""}"><small>${i + 1}</small>${t}</button>`).join("")}</div>`}
+  ${isNew ? "" : `<div class="stage-track">${STAGES.map(([k, t], i) => `<button type="button" data-stage="${k}" class="${k === c.stage ? "on" : stageAt(c.stage) > i ? "done" : ""}"><small>${i + 1}</small>${t}</button>`).join("")}${ASIDE.map(([k, t]) => `<button type="button" data-stage="${k}" class="${k === c.stage ? "on" : ""}">${t}</button>`).join("")}</div>`}
   <form id="cf" class="fgrid2">
     <label class="fl full">Full name<input class="field" name="full_name" value="${esc(c.full_name)}" required></label>
     <label class="fl full">Current role<input class="field" name="role_title" value="${esc(c.role_title)}" placeholder="Title, Organization"></label>
@@ -434,26 +440,39 @@ function candidateSheet(c, after) {
     <label class="fl">State<input class="field" name="state" value="${esc(c.state)}" maxlength="2"></label>
     <label class="fl">Career level<select class="field" name="career_level"><option value="">Choose</option>${opt(HA.levels, c.career_level)}</select></label>
     <label class="fl">Email (for the invite)<input class="field" type="email" name="email" value="${esc(c.email)}"></label>
+    <label class="fl">Attendance<select class="field" name="attendance">${opt(["", "Graduated", "Attended", "Current student"], c.attendance)}</select></label>
+    <label class="fl">Class year<input class="field" name="class_year" value="${esc(c.class_year)}" maxlength="4"></label>
+    <label class="fl">Employer<input class="field" name="employer" value="${esc(c.employer)}"></label>
+    <label class="fl">Considered for<select class="field" name="recognition">${[["whos_who", "Who's Who"], ["award", "Achiever Award"], ["both", "Both"]].map(([a, b]) => `<option value="${a}"${c.recognition === a ? " selected" : ""}>${b}</option>`).join("")}</select></label>
+    <label class="fl">Researched on<input class="field" type="date" name="researched_on" value="${esc(c.researched_on)}"></label>
+    <label class="fl">Follow up on<input class="field" type="date" name="follow_up" value="${esc(c.follow_up)}"></label>
+    <label class="fl full">Accomplishments<textarea class="field" name="accomplishments" rows="4">${esc(c.accomplishments)}</textarea></label>
+    <label class="fl full">Confirmed facts<textarea class="field" name="verified_facts" rows="3">${esc(c.verified_facts)}</textarea></label>
+    <label class="fl full">Not confirmed yet<textarea class="field" name="unconfirmed" rows="2">${esc(c.unconfirmed)}</textarea></label>
+    <label class="fl full">Links<textarea class="field" name="links" rows="2">${esc(c.links)}</textarea></label>
+    <label class="fl full">Their response<input class="field" name="response" value="${esc(c.response)}"></label>
     <label class="fl full">Sources <small class="note">alumni magazines, press releases, LinkedIn, award lists… one per line</small><textarea class="field" name="sources" rows="3">${esc(c.sources)}</textarea></label>
     <label class="fl full">Research notes<textarea class="field" name="notes" rows="4">${esc(c.notes)}</textarea></label>
-  </form>
+  </form>${isNew ? "" : '<div id="cCom"></div>'}
   <div class="sheet-acts">${isNew ? "" : `<button class="btn btn-ghost btn-sm" id="cInvite">${c.invited_at ? "Invite again" : "Send invitation"}</button><button class="btn btn-ghost btn-sm" id="cProfile">${c.profile_id ? "Open draft profile" : "Create draft profile"}</button>`}<span style="flex:1"></span>${!isNew && S.admin ? '<button class="linkish danger" id="cDel">Delete</button>' : ""}<button class="btn btn-gold" id="cSave">${isNew ? "Add to pipeline" : "Save"}</button></div>
   ${c.invited_at ? `<p class="note" style="margin-top:10px">Invited ${fmt(c.invited_at)}</p>` : ""}`, (d, close) => {
     let stage = c.stage;
     $$(".stage-track button", d).forEach(b => b.onclick = () => { stage = b.dataset.stage; $$(".stage-track button", d).forEach(x => x.classList.toggle("on", x === b)); });
-    const vals = () => ({ ...Object.fromEntries(new FormData($("#cf", d))), stage, state: ($("#cf", d).state.value || "").toUpperCase() });
-    $("#cSave", d).onclick = async () => { const v = vals(); if (!v.full_name) return U().toast("Name is required");
+    const vals = () => { const v = Object.fromEntries(new FormData($("#cf", d))); v.stage = stage; v.state = v.state.toUpperCase(); v.researched_on = v.researched_on || null; v.follow_up = v.follow_up || null; v.institution = (HA.schools.find(s => s.name === v.school) || {}).slug || null; return v; };
+    if (!isNew) HA.deskTools.committee(c, $("#cCom", d), close, after);
+    const ready = v => { if (stageAt(v.stage) >= 3 && !v.sources.trim() && !v.verified_facts.trim() && c.origin !== "registration") { U().toast("Add a source or a confirmed fact before marking someone verified"); return false; } return true; };
+    $("#cSave", d).onclick = async () => { const v = vals(); if (!v.full_name) return U().toast("Name is required"); if (!ready(v)) return;
       const q = isNew ? sb.from("candidates").insert(v).select().single() : sb.from("candidates").update(v).eq("id", c.id).select().single();
       const { data, error } = await q; if (error) return fail(error); log(isNew ? "Added candidate" : "Updated candidate", v.full_name, { stage }); Object.assign(c, data); close(); after && after(); U().toast("Saved"); };
     $("#cDel", d) && ($("#cDel", d).onclick = async () => { if (!confirm(`Delete ${c.full_name} from the pipeline?`)) return; await sb.from("candidates").delete().eq("id", c.id); log("Deleted candidate", c.full_name); close(); after && after(); });
-    $("#cInvite", d) && ($("#cInvite", d).onclick = async () => { const v = vals(); if (!v.email) return U().toast("Add an email first");
+    $("#cInvite", d) && ($("#cInvite", d).onclick = async () => { const v = vals(); if (!v.email) return U().toast("Add an email first"); if (!ready(v)) return; if (stageAt(v.stage) < stageAt("approved")) return U().toast("Move them to Approved for Invitation first");
       const link = location.origin + location.pathname + "#/login";
-      const body = `Dear ${v.full_name.split(" ")[0]},\n\nHBCU Achievers is building the living Who's Who of the HBCU family, and our selection team would like to include you.\n\nYour page is ready to claim. Create your account with this email address and it will be linked to you automatically:\n${link}\n\nWith respect,\nHBCU Achievers Selection Team`;
-      location.href = `mailto:${encodeURIComponent(v.email)}?subject=${encodeURIComponent("You've been selected for HBCU Achievers")}&body=${encodeURIComponent(body)}`;
-      await sb.from("candidates").update({ ...v, stage: STAGES.findIndex(s => s[0] === v.stage) < 3 ? "invite" : v.stage, invited_at: new Date().toISOString() }).eq("id", c.id); log("Invited", v.full_name); after && after(); });
+      const { data: chosen } = await sb.from("whos_who_selections").select("status").eq("candidate_id", c.id).maybeSingle(), pick = chosen && ["selected", "accepted"].includes(chosen.status);
+      const body = pick ? `Dear ${v.full_name},\n\nCongratulations. The selection committee has chosen you for the 2027 Who's Who of HBCU Achievers, the Founding 1,000.\n\nTo accept, create your account with this email address, then open the Yearbook tab:\n${link}\n\nThere is no cost to accept.\n\nWith respect,\nHBCU Achievers Selection Committee` : `Dear ${v.full_name},\n\nHBCU Achievers is a national network for graduates and attendees of Historically Black Colleges and Universities. We would like to invite you to join and to be considered for the 2027 Who's Who of HBCU Achievers.\n\nCreate your free profile with this email address:\n${link}\n\nAn invitation is not a selection. The committee reviews every candidate, and there is no cost to be considered.\n\nWith respect,\nHBCU Achievers`;
+      location.href = `mailto:${encodeURIComponent(v.email)}?subject=${encodeURIComponent(pick ? "Your selection for the Founding 1,000" : "An invitation from HBCU Achievers")}&body=${encodeURIComponent(body)}`;
+      await sb.from("candidates").update({ ...v, stage: stageAt(v.stage) < stageAt("invited") ? "invited" : v.stage, invited_at: new Date().toISOString() }).eq("id", c.id); log("Invited", v.full_name); after && after(); });
     $("#cProfile", d) && ($("#cProfile", d).onclick = async () => { if (c.profile_id) { close(); location.hash = "#/desk/review/" + c.profile_id; return; } const v = vals();
-      const { data, error } = await sb.from("profiles").insert({ full_name: v.full_name, headline: v.role_title, school: v.school, category: v.category, city: v.city, state: v.state, career_level: v.career_level, email: v.email || null, slug: slugify(v.full_name), status: "draft" }).select().single();
-      if (error) return fail(error); await sb.from("candidates").update({ profile_id: data.id, stage: STAGES.findIndex(s => s[0] === stage) < 2 ? "catalog" : stage }).eq("id", c.id); log("Created draft profile", v.full_name); close(); location.hash = "#/desk/review/" + data.id; });
+      const pid = await HA.deskTools.draftProfile({ ...c, ...v }); if (!pid) return; log("Created draft profile", v.full_name); close(); location.hash = "#/desk/review/" + pid; });
   });
 }
 document.addEventListener("click", e => { if (e.target.closest("[data-newcand]")) candidateSheet(null, () => location.hash.startsWith("#/desk/pipeline") ? U().route() : (location.hash = "#/desk/pipeline")); });
@@ -464,11 +483,13 @@ async function dReview(box, parts) {
   const { data } = await sb.from("profiles").select("id,full_name,headline,school,city,state,photo_url,status,submitted_at,updated_at,user_id,is_honoree").in("status", ["submitted", "in_review", "changes_requested", "approved", "draft"]).order("submitted_at", { ascending: true, nullsFirst: false });
   const grp = (t, list, hint) => `<div class="panel"><div class="row-between"><h3 class="h3">${t} <span class="count-pill">${list.length}</span></h3><small class="note">${hint}</small></div>${list.map(p => `<a class="rv-row" href="#/desk/review/${p.id}">${photoEl(p, 46)}<div><b>${esc(p.full_name || "Unnamed")}</b><small>${esc([p.headline, p.school].filter(Boolean).join(" · "))}</small></div><span>${pill(p.status)}</span><span class="note">${p.user_id ? "Member account" : "Staff-built"}</span><span class="note">${ago(p.submitted_at || p.updated_at)} ago</span></a>`).join("") || '<p class="empty-sm">Nothing here.</p>'}</div>`;
   const d = data || [];
-  box.innerHTML = grp("Waiting for review", d.filter(p => ["submitted", "in_review"].includes(p.status)), "Oldest first") + grp("Approved, not yet live", d.filter(p => p.status === "approved"), "Publish when membership is active or comped") + grp("Sent back to the member", d.filter(p => p.status === "changes_requested"), "") + grp("Drafts", d.filter(p => p.status === "draft"), "Members still building, and staff-built pages");
+  box.innerHTML = grp("Waiting for review", d.filter(p => ["submitted", "in_review"].includes(p.status)), "Oldest first") + grp("Approved, not yet live", d.filter(p => p.status === "approved"), "Ready to publish") + grp("Sent back to the member", d.filter(p => p.status === "changes_requested"), "") + grp("Drafts", d.filter(p => p.status === "draft"), "Members still building, and staff-built pages");
 }
 async function reviewOne(box, id) {
+  const { data: pv } = await sb.from("profile_private").select("email,phone,editor_note").eq("profile_id", id).maybeSingle();
   const [{ data: p, error }, { data: leg }, { data: hon }] = await Promise.all([sb.from("profiles").select("*").eq("id", id).single(), sb.from("legacy_entries").select("*").eq("profile_id", id).order("position"), sb.from("honors").select("*").eq("profile_id", id)]);
   if (error) { box.innerHTML = `<p class="empty-sm">Profile not found.</p>`; return; }
+  p.email = pv?.email || ""; p.editor_note = pv?.editor_note || "";
   if (p.status === "submitted") { await sb.from("profiles").update({ status: "in_review" }).eq("id", id); p.status = "in_review"; }
   const c = completeness(p, { legacy: (leg || []).length });
   const person = toPerson(p, { tone: [345, 42] }); person.legacy = (leg || []).map(e => [e.kind, e.title, e.detail]); person.honors = (hon || []).map(h => h.title);
@@ -484,17 +505,17 @@ async function reviewOne(box, id) {
       <label class="fl full">Headline<input class="field" name="headline" value="${esc(p.headline)}"></label>
       <label class="fl">HBCU<select class="field" name="school"><option value="">Choose</option>${opt(HA.schools.map(s => s.name), p.school)}</select></label>
       <label class="fl">Class year<input class="field" name="class_year" value="${esc(p.class_year)}"></label>
-      <label class="fl">Category<select class="field" name="category"><option value="">Choose</option>${opt(HA.categories, p.category)}</select></label>
+      <label class="fl">Category<select class="field" name="category"><option value="">Choose</option>${opt(HA.categories, HA.catName(p.category))}</select></label>
       <label class="fl">Career level<select class="field" name="career_level"><option value="">Choose</option>${opt(HA.levels, p.career_level)}</select></label>
       <label class="fl">City<input class="field" name="city" value="${esc(p.city)}"></label><label class="fl">State<input class="field" name="state" value="${esc(p.state)}" maxlength="2"></label>
       <label class="fl">Email<input class="field" name="email" value="${esc(p.email)}"></label><label class="fl">Page address<input class="field" name="slug" value="${esc(p.slug)}"></label>
       <label class="fl full">About<textarea class="field" name="about" rows="5">${esc(p.about)}</textarea></label>
-      <label class="fl">Membership<select class="field" name="membership_status">${opt(["none", "active", "comped", "expired"], p.membership_status)}</select></label>
+      <label class="fl full">Professional accomplishments<textarea class="field" name="accomplishments" rows="4">${esc(p.accomplishments)}</textarea></label>
+      <label class="fl">Membership<select class="field" name="membership_status">${[["none", "Standard"], ["comped", "Standard, honoree"], ["active", "Premium"], ["expired", "Premium ended"]].map(([a, b]) => `<option value="${a}"${p.membership_status === a ? " selected" : ""}>${b}</option>`).join("")}</select></label>
       <label class="fl">Renews<input class="field" type="date" name="membership_expires" value="${p.membership_expires || ""}"></label>
       <label class="toggle fl">Verified seal<input type="checkbox" name="verified"${p.verified ? " checked" : ""}><i></i></label>
-      <label class="toggle fl">Award honoree<input type="checkbox" name="is_honoree"${p.is_honoree ? " checked" : ""}><i></i></label>
-      <label class="fl">Honoree year<input class="field" name="honoree_year" value="${p.honoree_year || ""}" inputmode="numeric"></label>
     </div><div style="margin-top:14px"><button type="button" class="btn btn-ghost btn-sm" id="rSave">Save edits</button></div></form>
+    <div class="panel" id="rAw"></div>
     <div class="panel"><h3 class="h3">Decision</h3><label class="fl full">Note to the member <small class="note">shown on their dashboard if you send it back</small><textarea class="field" id="rNote" rows="3">${esc(p.editor_note)}</textarea></label>
       <div class="sheet-acts"><button class="btn btn-ghost" data-dec="changes_requested">Send back with note</button><button class="btn btn-ghost" data-dec="rejected">Decline</button><span style="flex:1"></span><button class="btn btn-ghost" data-dec="approved">Approve</button><button class="btn btn-gold" data-dec="published">Approve &amp; publish</button></div>
       ${p.status === "published" ? `<p class="note" style="margin-top:10px">Live at <a href="#/p/${esc(p.slug)}">/p/${esc(p.slug)}</a> since ${fmt(p.published_at)}. <button class="linkish danger" data-dec="draft">Unpublish</button></p>` : ""}</div>
@@ -502,8 +523,11 @@ async function reviewOne(box, id) {
   <aside class="dash-side"><div class="mono" style="color:var(--gold);margin-bottom:12px">How it will look</div>${U().yCard(person)}
   ${(leg || []).length ? `<div class="panel" style="margin-top:16px"><h4 class="h4">Legacy Line</h4>${leg.map(e => `<div class="mini-leg"><small>${esc(e.year || e.kind)}</small><b>${esc(e.title)}</b><span>${esc(e.detail)}</span></div>`).join("")}</div>` : ""}</aside>
 </div>`;
-  const vals = () => { const f = $("#rf"), d = Object.fromEntries(new FormData(f)); d.verified = f.verified.checked; d.is_honoree = f.is_honoree.checked; d.honoree_year = d.honoree_year ? +d.honoree_year : null; d.membership_expires = d.membership_expires || null; d.state = (d.state || "").toUpperCase(); d.slug = slugify(d.slug || d.full_name); return d; };
-  const save = async extra => { const d = { ...vals(), ...extra }; const { error } = await sb.from("profiles").update(d).eq("id", id); if (error) return fail(error); return true; };
+  const vals = () => { const f = $("#rf"), d = Object.fromEntries(new FormData(f)); d.verified = f.verified.checked; d.membership_expires = d.membership_expires || null; d.state = (d.state || "").toUpperCase(); d.slug = slugify(d.slug || d.full_name); return d; };
+  HA.deskTools.awards(id, $("#rAw"));
+  const save = async extra => { const d = { ...vals(), ...extra }, priv = { profile_id: id, email: (d.email || "").trim().toLowerCase() || null }; if ("editor_note" in d) priv.editor_note = d.editor_note; delete d.email; delete d.editor_note; if (d.category && d.category !== HA.catName(p.category)) d.categories = [d.category, ...(p.categories || []).filter(x => x !== d.category)];
+    if (d.membership_status === "active" && !d.membership_expires) { U().toast("Add the Premium renewal date"); return false; }
+    if (HA.deskTools.can("editor", "membership")) { const r = await sb.from("profile_private").upsert(priv); if (r.error) return fail(r.error); } const { error } = await sb.from("profiles").update(d).eq("id", id); if (error) return fail(error); return true; };
   $("#rSave").onclick = async () => { if (await save()) { log("Edited profile", p.full_name); U().toast("Saved"); } };
   box.querySelectorAll("[data-dec]").forEach(b => b.onclick = async () => {
     const st = b.dataset.dec, note = $("#rNote").value.trim();
@@ -511,8 +535,8 @@ async function reviewOne(box, id) {
     if (st === "published" && $$(".vchk:checked").length < 3 && !confirm("Fewer than 3 verification checks are ticked. Publish anyway?")) return;
     const extra = { status: st, editor_note: st === "changes_requested" || st === "rejected" ? note : "" }; if (st === "published") extra.verified = true;
     if (await save(extra)) { log({ published: "Published", approved: "Approved", changes_requested: "Sent back", rejected: "Declined", draft: "Unpublished" }[st], p.full_name, { note });
-      const cand = await sb.from("candidates").select("id").eq("profile_id", id).maybeSingle(); if (cand.data && st === "published") await sb.from("candidates").update({ stage: "publish" }).eq("id", cand.data.id);
-      U().toast({ published: "Published to the Who’s Who", approved: "Approved", changes_requested: "Sent back to the member", rejected: "Declined", draft: "Unpublished" }[st]);
+      const cand = await sb.from("candidates").select("id").eq("profile_id", id).maybeSingle(); if (cand.data && st === "published") await sb.from("candidates").update({ stage: "profile_approved" }).eq("id", cand.data.id);
+      U().toast({ published: "Published", approved: "Approved", changes_requested: "Sent back to the member", rejected: "Declined", draft: "Unpublished" }[st]);
       if (st === "published") await loadPublished().catch(() => {}); location.hash = "#/desk/review"; }
   });
 }
@@ -520,13 +544,13 @@ async function reviewOne(box, id) {
 /* ----- nominations ----- */
 async function dNoms(box) {
   const { data } = await sb.from("nominations").select("*").order("created_at", { ascending: false });
-  box.innerHTML = `<div class="panel"><h3 class="h3">Nominations</h3><p class="note" style="margin-bottom:14px">Submitted from the public Nominate page. Convert one to start research in the pipeline.</p>${(data || []).map(n => `<div class="nom"><div><b>${esc(n.nominee)}</b> <span class="pill pill-${n.status === "new" ? "gold" : "mute"}">${n.status}</span><small>${esc([n.award, n.school, n.nominee_role].filter(Boolean).join(" · "))}</small>${n.why ? `<p>${esc(n.why)}</p>` : ""}<small class="note">From ${esc(n.nominator_name || "anonymous")}${n.nominator_email ? ` &lt;${esc(n.nominator_email)}&gt;` : ""} · ${fmt(n.created_at)}</small></div><div class="req-act">${n.status === "new" ? `<button class="btn btn-gold btn-sm" data-conv="${n.id}">Start research</button><button class="btn btn-ghost btn-sm" data-decl="${n.id}">Decline</button>` : n.candidate_id ? `<a class="linkish" href="#/desk/pipeline">In pipeline</a>` : ""}</div></div>`).join("") || '<p class="empty-sm">No nominations yet. Share the <a href="#/nominate">Nominate</a> page.</p>'}</div>`;
+  box.innerHTML = `<div class="panel"><h3 class="h3">Nominations</h3><p class="note" style="margin-bottom:14px">Submitted from the public Nominate page. Convert one to start research in the pipeline.</p>${(data || []).map(n => `<div class="nom"><div><b>${esc(n.nominee)}</b> <span class="pill pill-${n.status === "new" ? "gold" : "mute"}">${n.status}</span><small>${esc([n.program === "whos_who" ? "Who's Who" : n.program === "both" ? "Who's Who and award" : "", n.award, n.school, n.nominee_role, n.nominee_city, n.relationship && "Relationship: " + n.relationship].filter(Boolean).join(" · "))}</small>${n.links ? `<small>${esc(n.links)}</small>` : ""}${n.why ? `<p>${esc(n.why)}</p>` : ""}<small class="note">From ${esc(n.nominator_name || "anonymous")}${n.nominator_email ? ` &lt;${esc(n.nominator_email)}&gt;` : ""} · ${fmt(n.created_at)}</small></div><div class="req-act">${n.status === "new" ? `<button class="btn btn-gold btn-sm" data-conv="${n.id}">Start research</button><button class="btn btn-ghost btn-sm" data-decl="${n.id}">Decline</button>` : n.candidate_id ? `<a class="linkish" href="#/desk/pipeline">In pipeline</a>` : ""}</div></div>`).join("") || '<p class="empty-sm">No nominations yet. Share the <a href="#/nominate">Nominate</a> page.</p>'}</div>`;
   box.onclick = async e => {
     const cv = e.target.closest("[data-conv]"), dc = e.target.closest("[data-decl]");
     if (dc) { await sb.from("nominations").update({ status: "declined" }).eq("id", dc.dataset.decl); log("Declined nomination", ""); return dNoms(box); }
     if (!cv) return; const n = data.find(x => x.id === cv.dataset.conv);
-    const { data: c, error } = await sb.from("candidates").insert({ full_name: n.nominee, role_title: n.nominee_role, school: HA.schools.some(s => s.name === n.school) ? n.school : "", sources: `Nomination by ${n.nominator_name || "anonymous"} (${n.nominator_email || "no email"})`, notes: [n.award && "Award: " + n.award, n.why].filter(Boolean).join("\n\n"), stage: "verify" }).select().single();
-    if (error) return fail(error); await sb.from("nominations").update({ status: "converted", candidate_id: c.id }).eq("id", n.id); log("Converted nomination", n.nominee); U().toast(`${n.nominee} is in the pipeline under Verify`); dNoms(box);
+    const { data: c, error } = await sb.from("candidates").insert({ full_name: n.nominee, role_title: n.nominee_role, school: HA.schools.some(s => s.name === n.school) ? n.school : "", sources: `Nomination by ${n.nominator_name || "anonymous"} (${n.nominator_email || "no email"})`, notes: [n.award && "Award: " + n.award, n.why].filter(Boolean).join("\n\n"), stage: "research", origin: "nomination", institution: (HA.schools.find(s => s.name === n.school) || {}).slug || null, email: n.nominee_email || "", city: n.nominee_city || "", links: n.links || "", recognition: n.program || "award" }).select().single();
+    if (error) return fail(error); await sb.from("nominations").update({ status: "converted", candidate_id: c.id }).eq("id", n.id); log("Converted nomination", n.nominee); U().toast(`${n.nominee} is in the pipeline under Research Pending`); dNoms(box);
   };
 }
 
@@ -534,10 +558,10 @@ async function dNoms(box) {
 async function dPeople(box) {
   const { data } = await sb.from("profiles").select("id,full_name,headline,school,city,state,status,membership_status,membership_expires,is_honoree,honoree_year,user_id,photo_url,slug,updated_at").order("updated_at", { ascending: false });
   const all = data || [];
-  box.innerHTML = `<div class="row-between" style="margin-bottom:16px;gap:12px;flex-wrap:wrap"><input class="field" id="pp" placeholder="Search profiles" style="max-width:360px"><div class="seg" id="ppf">${[["all", "All"], ["published", "Live"], ["review", "In review"], ["member", "Members"], ["honoree", "Honorees"], ["unclaimed", "Unclaimed"]].map(([k, t], i) => `<button data-f="${k}" class="${i ? "" : "on"}">${t}</button>`).join("")}</div><button class="btn btn-ghost btn-sm" id="ppCsv">Export CSV</button></div><div class="panel tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>HBCU</th><th>Location</th><th>Status</th><th>Membership</th><th>Account</th><th></th></tr></thead><tbody id="ppb"></tbody></table></div>`;
+  box.innerHTML = `<div class="row-between" style="margin-bottom:16px;gap:12px;flex-wrap:wrap"><input class="field" id="pp" placeholder="Search profiles" style="max-width:360px"><div class="seg" id="ppf">${[["all", "All"], ["published", "Live"], ["review", "In review"], ["member", "Premium"], ["honoree", "Award recipients"], ["unclaimed", "Unclaimed"]].map(([k, t], i) => `<button data-f="${k}" class="${i ? "" : "on"}">${t}</button>`).join("")}</div><button class="btn btn-ghost btn-sm" id="ppCsv">Export CSV</button></div><div class="panel tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>HBCU</th><th>Location</th><th>Status</th><th>Membership</th><th>Account</th><th></th></tr></thead><tbody id="ppb"></tbody></table></div>`;
   let f = "all";
-  const rows = () => { const q = $("#pp").value.toLowerCase(); return all.filter(p => (!q || [p.full_name, p.school, p.city, p.headline].join(" ").toLowerCase().includes(q)) && (f === "all" || (f === "published" && p.status === "published") || (f === "review" && ["submitted", "in_review"].includes(p.status)) || (f === "member" && ["active", "comped"].includes(p.membership_status)) || (f === "honoree" && p.is_honoree) || (f === "unclaimed" && !p.user_id))); };
-  const draw = () => $("#ppb").innerHTML = rows().map(p => `<tr><td><a href="#/desk/review/${p.id}" class="tbl-name">${photoEl(p, 34)}<span><b>${esc(p.full_name || "Unnamed")}</b><small>${esc(p.headline)}</small></span></a></td><td>${esc(shortSchool(p.school || ""))}</td><td>${esc([p.city, p.state].filter(Boolean).join(", "))}</td><td>${pill(p.status)}${p.is_honoree ? ` <span class="pill pill-gold">${p.honoree_year || ""} Honoree</span>` : ""}</td><td>${esc(memberLabel(p))}</td><td>${p.user_id ? "Claimed" : '<span class="note">Unclaimed</span>'}</td><td>${p.status === "published" ? `<a class="linkish" href="#/p/${esc(p.slug)}">View</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="7" class="empty-sm">No matches.</td></tr>`;
+  const rows = () => { const q = $("#pp").value.toLowerCase(); return all.filter(p => (!q || [p.full_name, p.school, p.city, p.headline].join(" ").toLowerCase().includes(q)) && (f === "all" || (f === "published" && p.status === "published") || (f === "review" && ["submitted", "in_review"].includes(p.status)) || (f === "member" && p.membership_status === "active") || (f === "honoree" && p.is_honoree) || (f === "unclaimed" && !p.user_id))); };
+  const draw = () => $("#ppb").innerHTML = rows().map(p => `<tr><td><a href="#/desk/review/${p.id}" class="tbl-name">${photoEl(p, 34)}<span><b>${esc(p.full_name || "Unnamed")}</b><small>${esc(p.headline)}</small></span></a></td><td>${esc(shortSchool(p.school || ""))}</td><td>${esc([p.city, p.state].filter(Boolean).join(", "))}</td><td>${pill(p.status)}${p.is_honoree ? ` <span class="pill pill-gold">${p.honoree_year || ""} Award</span>` : ""}</td><td>${esc(memberLabel(p))}</td><td>${p.user_id ? "Claimed" : '<span class="note">Unclaimed</span>'}</td><td>${p.status === "published" ? `<a class="linkish" href="#/p/${esc(p.slug)}">View</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="7" class="empty-sm">No matches.</td></tr>`;
   draw(); $("#pp").oninput = draw;
   $("#ppf").onclick = e => { const b = e.target.closest("button"); if (!b) return; f = b.dataset.f; $$("#ppf button").forEach(x => x.classList.toggle("on", x === b)); draw(); };
   $("#ppCsv").onclick = () => { const cols = ["full_name", "headline", "school", "city", "state", "status", "membership_status", "membership_expires", "is_honoree", "honoree_year", "slug"]; const csv = [cols.join(","), ...rows().map(r => cols.map(c => `"${String(r[c] ?? "").replace(/"/g, '""')}"`).join(","))].join("\n"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "hbcu-achievers-profiles.csv"; a.click(); };
@@ -547,7 +571,7 @@ async function dPeople(box) {
 async function dEvents(box) {
   const { data } = await sb.from("events").select("*").order("starts_at", { ascending: true, nullsFirst: false });
   box.innerHTML = `<div class="dash-grid"><div class="dash-main"><div class="panel"><h3 class="h3">Events</h3>${(data || []).map(e => `<div class="nom"><div><b>${esc(e.title)}</b> <span class="pill pill-${e.published ? "ok" : "mute"}">${e.published ? "Live" : "Hidden"}</span><small>${esc([e.kind, e.city, e.starts_at ? fmt(e.starts_at) : "Date TBA"].filter(Boolean).join(" · "))}</small>${e.details ? `<p>${esc(e.details)}</p>` : ""}</div><div class="req-act"><button class="btn btn-ghost btn-sm" data-tog="${e.id}" data-v="${e.published}">${e.published ? "Hide" : "Publish"}</button><button class="linkish danger" data-del="${e.id}">Delete</button></div></div>`).join("") || '<p class="empty-sm">No events yet.</p>'}</div></div>
-  <aside class="dash-side"><form class="panel" id="evf"><h4 class="h4">Add an event</h4><label class="fl">Title<input class="field" name="title" required></label><label class="fl">City<input class="field" name="city"></label><label class="fl">Type<select class="field" name="kind"><option>Flagship ceremony</option><option>Regional mixer</option><option>Yearbook Portrait Day</option><option>Mentorship session</option><option>Webinar</option></select></label><label class="fl">Date &amp; time<input class="field" type="datetime-local" name="starts_at"></label><label class="fl">Details<textarea class="field" name="details" rows="3"></textarea></label><button class="btn btn-gold" style="width:100%;justify-content:center">Add event</button></form></aside></div>`;
+  <aside class="dash-side"><form class="panel" id="evf"><h4 class="h4">Add an event</h4><label class="fl">Title<input class="field" name="title" required></label><label class="fl">City<input class="field" name="city"></label><label class="fl">Type<select class="field" name="kind"><option>Achiever Awards</option><option>HBCU Achievers Connect</option><option>Yearbook portraits</option><option>Mentorship session</option><option>Webinar</option></select></label><label class="fl">Date &amp; time<input class="field" type="datetime-local" name="starts_at"></label><label class="fl">Details<textarea class="field" name="details" rows="3"></textarea></label><button class="btn btn-gold" style="width:100%;justify-content:center">Add event</button></form></aside></div>`;
   $("#evf").onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.starts_at = d.starts_at ? new Date(d.starts_at).toISOString() : null; const { error } = await sb.from("events").insert(d); if (error) return fail(error); log("Added event", d.title); dEvents(box); };
   box.onclick = async e => { const t = e.target.closest("[data-tog]"), d = e.target.closest("[data-del]");
     if (t) { await sb.from("events").update({ published: t.dataset.v !== "true" }).eq("id", t.dataset.tog); dEvents(box); }
@@ -558,7 +582,7 @@ async function dEvents(box) {
 async function dTeam(box) {
   const { data } = await sb.rpc("team");
   box.innerHTML = `<div class="dash-grid"><div class="dash-main"><div class="panel"><h3 class="h3">Team</h3><table class="tbl"><thead><tr><th>Email</th><th>Role</th><th>Signed up</th></tr></thead><tbody>${(data || []).map(t => `<tr><td>${esc(t.email)}</td><td><span class="pill pill-gold">${t.role}</span></td><td>${t.joined ? "Yes" : '<span class="note">Not yet. Access starts when they create an account with this email.</span>'}</td></tr>`).join("")}</tbody></table></div></div>
-  <aside class="dash-side"><form class="panel" id="tf"><h4 class="h4">Add a teammate</h4><label class="fl">Email<input class="field" type="email" name="email" required></label><label class="fl">Role<select class="field" name="role"><option value="researcher">Researcher · pipeline + nominations</option><option value="editor">Editor · plus review and publishing</option><option value="admin">Admin · everything, including team</option></select></label><button class="btn btn-gold" style="width:100%;justify-content:center">Grant access</button></form></aside></div>`;
+  <aside class="dash-side"><form class="panel" id="tf"><h4 class="h4">Add a teammate</h4><label class="fl">Email<input class="field" type="email" name="email" required></label><label class="fl">Role<select class="field" name="role"><option value="researcher">Researcher · pipeline + nominations</option><option value="editor">Editor · plus review and publishing</option><option value="committee">Committee · scores candidates</option><option value="events">Events · tour and events</option><option value="membership">Membership · Premium members</option><option value="admin">Admin · everything, including official selections</option></select></label><button class="btn btn-gold" style="width:100%;justify-content:center">Grant access</button></form></aside></div>`;
   $("#tf").onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const { data: r, error } = await sb.rpc("grant_role", { target_email: d.email, r: d.role }); if (error) return fail(error); log("Granted role", d.email, { role: d.role }); U().toast(r === "granted" ? "Access granted" : "Saved. Access starts when they sign up."); dTeam(box); };
 }
 async function dLog(box) { const { data } = await sb.from("audit_log").select("*").order("created_at", { ascending: false }).limit(200); box.innerHTML = `<div class="panel"><h3 class="h3">Activity log</h3><p class="note" style="margin-bottom:12px">Every approval, publish and pipeline move, so the awards’ independence can always be shown.</p>${logRows(data)}</div>`; }
@@ -577,6 +601,8 @@ const request = async (slug, kind, btn, message = "") => {
   if (error && error.code !== "23505") return fail(error); btn && (btn.classList.add("on"), btn.textContent = kind === "mentorship" ? "Requested" : "Pending");
   U().toast(error ? "Already sent" : kind === "mentorship" ? `Mentorship request sent to ${p.name.split(" ")[0]}` : `Request sent to ${p.name.split(" ")[0]}`);
 };
+HA.back = { sb, S, sheet, photoEl, fmt, ago, pill, log, fail, initials, slugify, toPerson, loadPublished, loadMe, request, requireMember, logRows, STAGES };
+HA.ui = HA.ui || {}; HA.ui.sheet = sheet;
 HA.act = {
   connect: (slug, btn) => request(slug, "connect", btn),
   gate: el => { const kind = el.dataset.gate, slug = el.dataset.slug;
@@ -592,7 +618,7 @@ HA.act = {
   sign: async (p, body) => { if (!requireMember("sign yearbooks")) return false; if (!S.me) return false;
     const { error } = await sb.from("yearbook_signatures").insert({ profile_id: p.id, author_profile: S.me.id, author_name: S.me.full_name || S.user.email.split("@")[0], body });
     if (error) return fail(error); U().toast(`Signed. ${p.name.split(" ")[0]} will see it in their yearbook.`); return true; },
-  nominate: async d => { const { error } = await sb.from("nominations").insert({ nominee: d.nominee, award: d.award || d.category || "", school: d.school || "", nominee_role: d.role || d.title || "", why: d.why || d.reason || "", nominator_name: d.by || "", nominator_email: d.email || "" });
+  nominate: async d => { const { error } = await sb.from("nominations").insert({ nominee: d.nominee, award: d.award || d.category || "", school: d.school || "", nominee_role: d.role || d.title || "", program: d.program || "award", nominee_email: d.nemail || "", nominee_city: d.city || "", links: d.links || "", relationship: d.relationship || "", why: d.why || d.reason || "", nominator_name: d.by || "", nominator_email: d.email || "" });
     return error ? fail(error, "Couldn’t send") : true; },
   joinSubmit: async (d, form) => {
     const btn = $("#jNext"); let pw = form.querySelector("[name=password]");
@@ -600,16 +626,17 @@ HA.act = {
     btn.disabled = true; S.joining = true;
     try {
       const claim = new URLSearchParams(location.hash.split("?")[1] || "").get("claim");
-      const upd = { full_name: d.name, school: d.school, affiliation: d.aff, class_year: d.cls, organization: d.greek, headline: d.headline, category: d.cat, career_level: d.level, city: d.city, state: (d.st || "").toUpperCase(), business: d.business, website: d.url, about: d.bio, mentor: !!d.mentor, show_email: !!d.showEmail, status: "submitted" };
-      if (claim) upd.editor_note = ""; Object.keys(upd).forEach(k => upd[k] === undefined && delete upd[k]);
+      const pt = d.city && d.st ? await HA.F.geo.city(d.city, d.st).catch(() => null) : null;
+      const upd = { full_name: d.name, categories: d.cats, employer: d.employer, consent_publish: new Date().toISOString(), ...(pt || {}), school: d.school, affiliation: d.aff, class_year: d.cls, organization: d.greek, headline: d.headline, category: d.cat, career_level: d.level, city: d.city, state: (d.st || "").toUpperCase(), business: d.business, website: d.url, about: d.bio, mentor: !!d.mentor, show_email: !!d.showEmail, status: "submitted" };
+      Object.keys(upd).forEach(k => upd[k] === undefined && delete upd[k]);
       if (!S.user) {
         // the answers ride along in the account's metadata, so nothing is lost while they confirm their email
         const { data, error } = await sb.auth.signUp({ email: d.email, password: form.password.value, options: { emailRedirectTo: location.origin + location.pathname, data: { full_name: d.name, pending_join: { upd, claim: claim || "" } } } }); if (error) throw error;
-        if (!data.session) { S.joining = false; form.innerHTML = `<div class="ok-box"><h3 class="h3">Check your email to confirm.</h3><p class="note">We sent a link to <b>${esc(d.email)}</b>. Open it and your page goes straight to review with everything you filled in here.</p></div>`; return; } }
+        if (!data.session) { S.joining = false; HA.F.store.del("ha-join-draft"); form.innerHTML = `<div class="ok-box"><h3 class="h3">Check your email to confirm.</h3><p class="note">We sent a link to <b>${esc(d.email)}</b>. Open it and your page goes straight to review with everything you filled in here.</p></div>`; return; } }
       await loadMe();
       const { error } = await sb.from("profiles").update(upd).eq("id", S.me.id); if (error) throw error;
       if (claim) sb.from("nominations").insert({ nominee: d.name, award: "Claim request", nominee_role: claim, why: `Claim request for /p/${claim} from ${d.email}`, nominator_name: d.name, nominator_email: d.email });
-      await loadMe(); S.joining = false; U().toast("Welcome to HBCU Achievers. Your page is in review."); if (location.hash === "#/me") U().route(); else location.hash = "#/me";
+      HA.F.store.del("ha-join-draft"); await loadMe(); S.joining = false; U().toast("Welcome to HBCU Achievers. Your page is in review."); if (location.hash === "#/me") U().route(); else location.hash = "#/me";
     } catch (er) { btn.disabled = false; S.joining = false; fail(er, "Couldn’t create your account"); }
   }
 };
